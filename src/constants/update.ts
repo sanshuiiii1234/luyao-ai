@@ -1,7 +1,7 @@
 /**
  * 应用内更新配置（AI·LuYao 独立发布仓库，与短剧屋完全分开）。
  * 发版：打 tag v0.38.0、上传 APK 到 GitHub Release、更新根目录 notice.json；
- * 用户也可以在「设置 → 检查更新」里改成其它 owner/repo。
+ * 更新源固定为本仓库，应用内不显示也不允许修改仓库地址。
  */
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 

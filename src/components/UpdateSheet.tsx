@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Switch, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import { Sheet } from './Sheet';
 import type { Theme } from '../constants/theme';
 import { BUILTIN_RELEASE_NOTES, APP_VERSION } from '../constants/update';
 import {
   cancelDownload, checkUpdate, compareVersions, downloadApk, fetchReleaseLogs,
-  formatBytes, formatSpeed, getUpdateRepo, installApk, isUpdateSupported,
-  openInstallSettings, setUpdateRepo,
+  formatBytes, formatSpeed, installApk, isUpdateSupported,
+  openInstallSettings,
   type DownloadProgress, type ReleaseInfo,
 } from '../services/update';
 
@@ -25,7 +25,6 @@ function errorText(e: unknown): string {
 
 export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', onNotice }: Props) {
   const [tab, setTab] = useState<'update' | 'log'>(initialTab);
-  const [repo, setRepo] = useState('');
   const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [includePrerelease, setIncludePrerelease] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -46,7 +45,6 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
   useEffect(() => {
     if (!visible) return;
     setTab(initialTab);
-    getUpdateRepo().then(setRepo).catch(() => {});
   }, [visible, initialTab]);
 
   useEffect(() => {
@@ -55,14 +53,6 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
       m.appVersionName().then(setAppVersion).catch(() => {});
     });
   }, [visible]);
-
-  const saveRepo = async () => {
-    await setUpdateRepo(repo);
-    setLatest(null);
-    setMessage('');
-    setError('');
-    onNotice?.('已保存更新仓库');
-  };
 
   const doCheck = async (prerelease = includePrerelease) => {
     setChecking(true);
@@ -216,31 +206,9 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
             <Text style={[styles.section, { color: theme.accent }]}>当前版本</Text>
             <Text style={[styles.bigVersion, { color: theme.ink }]}>AI·LuYao v{appVersion}</Text>
             <Text style={[styles.note, { color: theme.faint }]}>
-              更新走 GitHub Releases，国内自动优先走 gh-proxy / ghfast 镜像，支持 4 段并行加速下载。
+              更新走官方 GitHub Releases，国内自动优先走 gh-proxy / ghfast 镜像，支持 4 段并行加速下载。
             </Text>
           </View>
-
-          <Text style={[styles.section, { color: theme.accent }]}>GitHub 更新仓库</Text>
-          <View style={styles.repoRow}>
-            <TextInput
-              value={repo}
-              onChangeText={setRepo}
-              placeholder="owner/repo"
-              placeholderTextColor={theme.faint}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={[styles.input, { backgroundColor: theme.screen, borderColor: theme.border, color: theme.ink }]}
-            />
-            <TouchableOpacity
-              onPress={() => void saveRepo()}
-              style={[styles.smallBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
-            >
-              <Text style={[styles.smallBtnText, { color: theme.accent }]}>保存</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={[styles.note, { color: theme.faint }]}>
-            填写发布 APK 的 GitHub 仓库（如 owner/repo），保存后点下方检查更新；也可直接粘贴仓库地址。
-          </Text>
 
           <View style={[styles.toggleRow, { borderColor: theme.border, backgroundColor: theme.screen }]}>
             <View style={{ flex: 1 }}>
@@ -317,7 +285,7 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
           ) : !logsLoading ? (
             <View>
               <Text style={[styles.note, { color: theme.faint }]}>
-                {repo ? '暂无在线更新日志，展示内置版本记录。' : '尚未配置更新仓库，展示内置版本记录。'}
+                暂无在线更新日志，展示内置版本记录。
               </Text>
               {BUILTIN_RELEASE_NOTES.map((r) => (
                 <View key={r.version} style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
@@ -352,10 +320,6 @@ const styles = StyleSheet.create({
   badge: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   badgeText: { fontSize: 10, fontWeight: '700' },
   expanded: { marginTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(128,128,128,0.2)', paddingTop: 6 },
-  repoRow: { flexDirection: 'row', gap: 8 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 10, paddingHorizontal: 11, fontSize: 13 },
-  smallBtn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, justifyContent: 'center' },
-  smallBtnText: { fontSize: 12, fontWeight: '700' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginTop: 8, marginBottom: 10 },
   toggleTitle: { fontSize: 13, fontWeight: '600' },
   toggleSub: { fontSize: 10, marginTop: 2 },

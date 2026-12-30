@@ -8,10 +8,12 @@ export type FontSizeChoice = 'small' | 'normal' | 'large';
 export interface Appearance {
   font: FontChoice;
   fontSize: FontSizeChoice;
-  /** 按键 / 强调色，HEX，如 #D64C77 */
+  /** 主色（按键 / 强调色），HEX，如 #D64C77 */
   accent: string;
-  /** 背景色，HEX，如 #FFEFF4 */
+  /** 底色（背景色），HEX，如 #FFEFF4 */
   bg: string;
+  /** 顶栏色，HEX；留空表示由底色与主色自动派生 */
+  header: string;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -19,6 +21,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   fontSize: 'normal',
   accent: '#D64C77',
   bg: '#FFEFF4',
+  header: '',
 };
 
 export const STORAGE_KEY = 'luyao.appearance.v1';
@@ -56,6 +59,16 @@ export const BG_PRESETS = [
   { label: '暗梅子', value: '#22141B' },
 ];
 
+export const HEADER_PRESETS = [
+  { label: '樱粉', value: '#FFD5E0' },
+  { label: '奶白', value: '#FFF9F2' },
+  { label: '淡紫', value: '#E9DFFF' },
+  { label: '浅蓝', value: '#DCEEFF' },
+  { label: '薄荷', value: '#DDF5EB' },
+  { label: '暖杏', value: '#FFE8D6' },
+  { label: '暗梅', value: '#4A2637' },
+];
+
 export function normalizeHex(raw: string, fallback: string): string {
   const s = raw.trim();
   if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
@@ -63,6 +76,16 @@ export function normalizeHex(raw: string, fallback: string): string {
     return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toUpperCase();
   }
   return fallback;
+}
+
+/** 可选 HEX：合法颜色返回大写 HEX，否则返回空串（表示自动派生） */
+export function normalizeOptionalHex(raw: string): string {
+  const s = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toUpperCase();
+  }
+  return '';
 }
 
 export function loadAppearance(): Promise<Appearance> {
@@ -75,6 +98,7 @@ export function loadAppearance(): Promise<Appearance> {
         fontSize: FONT_SIZE_OPTIONS.some((f) => f.key === obj.fontSize) ? obj.fontSize! : DEFAULT_APPEARANCE.fontSize,
         accent: normalizeHex(String(obj.accent || ''), DEFAULT_APPEARANCE.accent),
         bg: normalizeHex(String(obj.bg || ''), DEFAULT_APPEARANCE.bg),
+        header: normalizeOptionalHex(String(obj.header || '')),
       };
     })
     .catch(() => DEFAULT_APPEARANCE);
@@ -117,9 +141,14 @@ export function buildTheme(a: Appearance): Theme {
   const bg = normalizeHex(a.bg, DEFAULT_APPEARANCE.bg);
   const white = '#FFFFFF';
   const black = '#1A1015';
+  // 顶栏色可独立指定，留空时按底色与主色自动派生；顶栏文字按顶栏自身明暗自适应。
+  const header = normalizeOptionalHex(a.header) || mix(bg, accent, dark ? 0.16 : 0.11);
+  const headerDark = luminance(header) < 0.30;
+  const headerInk = headerDark ? mix(white, accent, 0.12) : mix(black, accent, 0.42);
+  const headerMuted = headerDark ? 'rgba(255,255,255,0.72)' : 'rgba(92,58,72,0.72)';
+  const headerSoft = headerDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.58)';
 
   if (dark) {
-    const header = mix(bg, accent, 0.16);
     const accentSoft = mix(bg, accent, 0.26);
     return {
       ...base,
@@ -128,9 +157,9 @@ export function buildTheme(a: Appearance): Theme {
       screen: mix(bg, white, 0.03),
       surface: mix(bg, white, 0.08),
       header,
-      headerInk: mix(white, accent, 0.12),
-      headerMuted: 'rgba(255,255,255,0.72)',
-      headerSoft: 'rgba(255,255,255,0.12)',
+      headerInk,
+      headerMuted,
+      headerSoft,
       ink: '#FBEDF2',
       muted: mix(base.muted, accent, 0.12),
       border: mix(bg, accent, 0.24),
@@ -145,9 +174,8 @@ export function buildTheme(a: Appearance): Theme {
     };
   }
 
-  const header = mix(bg, accent, 0.11);
   const accentSoft = mix(white, accent, 0.10);
-  const userInk = mix(accent, black, 0.42);
+  const userInk = headerInk;
   return {
     ...base,
     bg,
@@ -155,9 +183,9 @@ export function buildTheme(a: Appearance): Theme {
     screen: mix(bg, white, 0.55),
     surface: white,
     header,
-    headerInk: userInk,
-    headerMuted: 'rgba(92,58,72,0.72)',
-    headerSoft: 'rgba(255,255,255,0.58)',
+    headerInk,
+    headerMuted,
+    headerSoft,
     ink: mix('#3D2A31', accent, 0.06),
     muted: mix('#8A6A75', accent, 0.08),
     faint: mix('#B79AA4', accent, 0.06),

@@ -6,8 +6,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import type { Theme } from '../constants/theme';
 import {
-  ACCENT_PRESETS, BG_PRESETS, DEFAULT_APPEARANCE, FONT_OPTIONS, FONT_SIZE_OPTIONS,
-  normalizeHex, saveAppearance, type Appearance,
+  ACCENT_PRESETS, BG_PRESETS, DEFAULT_APPEARANCE, FONT_OPTIONS, FONT_SIZE_OPTIONS, HEADER_PRESETS,
+  normalizeHex, normalizeOptionalHex, saveAppearance, type Appearance,
 } from '../constants/appearance';
 import { ASR_PRESETS, LLM_PRESETS, useRelay } from '../hooks/useRelay';
 import type { AsrProvider, TtsProvider } from '../types';
@@ -19,6 +19,7 @@ import { TalkButton } from './TalkButton';
 import { Sheet } from './Sheet';
 import { UpdateSheet } from './UpdateSheet';
 import { NoticeDialog } from './NoticeDialog';
+import { ColorWheel } from './ColorWheel';
 import {
   appVersionName, checkUpdate, getUpdateRepo, isUpdateSupported, markChecked, shouldSilentCheck,
 } from '../services/update';
@@ -53,17 +54,88 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
   const [defaultLive, setDefaultLive] = useState(false);
   const [accentDraft, setAccentDraft] = useState(appearance.accent);
   const [bgDraft, setBgDraft] = useState(appearance.bg);
+  const [headerDraft, setHeaderDraft] = useState(appearance.header || '');
+  /** 当前展开的颜料盘；同时只展开一个，避免多个 WebView 占用资源 */
+  const [colorPanel, setColorPanel] = useState<'accent' | 'bg' | 'header' | null>(null);
   const inputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     setAccentDraft(appearance.accent);
     setBgDraft(appearance.bg);
-  }, [appearance.accent, appearance.bg]);
+    setHeaderDraft(appearance.header || '');
+  }, [appearance.accent, appearance.bg, appearance.header]);
 
   const updateAppearance = (patch: Partial<Appearance>) => {
     const next = { ...appearance, ...patch };
     onChangeAppearance(next);
     saveAppearance(next).catch(() => {});
+  };
+
+  const renderColorSection = (
+    id: 'accent' | 'bg' | 'header',
+    title: string,
+    presets: { label: string; value: string }[],
+    value: string,
+    draft: string,
+    setDraft: (v: string) => void,
+    applyHex: (hex: string) => void,
+    auto?: { active: boolean; onPress: () => void },
+  ) => {
+    const activePreset = presets.find((p) => p.value.toUpperCase() === value.toUpperCase());
+    return (
+      <>
+        <Text style={[styles.section, { color: theme.accent }]}>{title}</Text>
+        <View style={styles.presetRow}>
+          {presets.map((p) => {
+            const active = p.value.toUpperCase() === value.toUpperCase();
+            return (
+              <TouchableOpacity
+                key={p.value}
+                onPress={() => applyHex(p.value)}
+                style={[styles.swatch, { backgroundColor: p.value, borderColor: active ? theme.ink : theme.border }]}
+                accessibilityLabel={`${title} ${p.label}`}
+              >
+                {active ? <View style={[styles.swatchDot, { backgroundColor: theme.accent }]} /> : null}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <View style={styles.hexRow}>
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={activePreset?.value || '#D64C77'}
+            placeholderTextColor={theme.faint}
+            style={[styles.field, { flex: 1, minWidth: 96, borderColor: theme.border, backgroundColor: theme.input, color: theme.ink }]}
+          />
+          <TouchableOpacity
+            onPress={() => applyHex(normalizeHex(draft, value))}
+            style={[styles.hexApply, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
+          >
+            <Text style={[styles.hexApplyText, { color: theme.accent }]}>应用</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setColorPanel(colorPanel === id ? null : id)}
+            style={[styles.hexApply, { borderColor: colorPanel === id ? theme.accent : theme.border, backgroundColor: theme.screen }]}
+          >
+            <Text style={[styles.hexApplyText, { color: colorPanel === id ? theme.accent : theme.muted }]}>颜料盘</Text>
+          </TouchableOpacity>
+          {auto?.active ? (
+            <TouchableOpacity
+              onPress={auto.onPress}
+              style={[styles.hexApply, { borderColor: theme.border, backgroundColor: theme.screen }]}
+            >
+              <Text style={[styles.hexApplyText, { color: theme.muted }]}>自动</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        {colorPanel === id ? (
+          <View style={[styles.colorPanel, { borderColor: theme.border, backgroundColor: theme.screen }]}>
+            <ColorWheel value={value} onChange={applyHex} />
+          </View>
+        ) : null}
+      </>
+    );
   };
 
   useEffect(() => {
@@ -370,7 +442,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                 ['model', '大模型'],
                 ['voice', '语音'],
                 ['look', '外观'],
-                ['more', '记忆与日志'],
+                ['more', '更多'],
               ] as const).map(([key, label]) => (
                 <TouchableOpacity
                   key={key}
@@ -625,70 +697,20 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
               ))}
             </View>
 
-            <Text style={[styles.section, { color: theme.accent }]}>按键颜色</Text>
-            <View style={styles.presetRow}>
-              {ACCENT_PRESETS.map((p) => {
-                const active = appearance.accent.toUpperCase() === p.value;
-                return (
-                  <TouchableOpacity
-                    key={p.value}
-                    onPress={() => updateAppearance({ accent: p.value })}
-                    style={[styles.swatch, { backgroundColor: p.value, borderColor: active ? theme.ink : theme.border }]}
-                    accessibilityLabel={`按键颜色 ${p.label}`}
-                  >
-                    {active ? <View style={styles.swatchDot} /> : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <View style={styles.hexRow}>
-              <TextInput
-                value={accentDraft}
-                onChangeText={setAccentDraft}
-                placeholder="#D64C77"
-                placeholderTextColor={theme.faint}
-                style={[styles.field, { flex: 1, borderColor: theme.border, backgroundColor: theme.input, color: theme.ink }]}
-              />
-              <TouchableOpacity
-                onPress={() => updateAppearance({ accent: normalizeHex(accentDraft, appearance.accent) })}
-                style={[styles.hexApply, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
-              >
-                <Text style={[styles.hexApplyText, { color: theme.accent }]}>应用</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={[styles.section, { color: theme.accent }]}>背景颜色</Text>
-            <View style={styles.presetRow}>
-              {BG_PRESETS.map((p) => {
-                const active = appearance.bg.toUpperCase() === p.value;
-                return (
-                  <TouchableOpacity
-                    key={p.value}
-                    onPress={() => updateAppearance({ bg: p.value })}
-                    style={[styles.swatch, { backgroundColor: p.value, borderColor: active ? theme.accent : theme.border }]}
-                    accessibilityLabel={`背景颜色 ${p.label}`}
-                  >
-                    {active ? <View style={[styles.swatchDot, { backgroundColor: theme.accent }]} /> : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <View style={styles.hexRow}>
-              <TextInput
-                value={bgDraft}
-                onChangeText={setBgDraft}
-                placeholder="#FFEFF4"
-                placeholderTextColor={theme.faint}
-                style={[styles.field, { flex: 1, borderColor: theme.border, backgroundColor: theme.input, color: theme.ink }]}
-              />
-              <TouchableOpacity
-                onPress={() => updateAppearance({ bg: normalizeHex(bgDraft, appearance.bg) })}
-                style={[styles.hexApply, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
-              >
-                <Text style={[styles.hexApplyText, { color: theme.accent }]}>应用</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={[styles.note, { color: theme.faint }]}>选色后顶栏、气泡、按键与输入框会自动搭配，改完立刻生效并保存在本机。</Text>
+            {renderColorSection(
+              'accent', '主色', ACCENT_PRESETS, appearance.accent, accentDraft, setAccentDraft,
+              (hex) => updateAppearance({ accent: normalizeHex(hex, appearance.accent) }),
+            )}
+            {renderColorSection(
+              'bg', '底色', BG_PRESETS, appearance.bg, bgDraft, setBgDraft,
+              (hex) => updateAppearance({ bg: normalizeHex(hex, appearance.bg) }),
+            )}
+            {renderColorSection(
+              'header', '顶栏色', HEADER_PRESETS, appearance.header || '', headerDraft, setHeaderDraft,
+              (hex) => updateAppearance({ header: normalizeOptionalHex(hex) }),
+              { active: !appearance.header, onPress: () => updateAppearance({ header: '' }) },
+            )}
+            <Text style={[styles.note, { color: theme.faint }]}>主色影响按键与强调元素，底色影响页面背景，顶栏色可独立指定或自动跟随；支持预设色块、颜料盘与 HEX 输入，改完立刻生效并保存在本机。</Text>
             <TouchableOpacity
               onPress={() => updateAppearance(DEFAULT_APPEARANCE)}
               style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 12 }]}
@@ -867,7 +889,8 @@ const styles = StyleSheet.create({
   sendText: { fontSize: 13, fontWeight: '700' },
   swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   swatchDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#FFFFFF' },
-  hexRow: { flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' },
+  hexRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, alignItems: 'center' },
+  colorPanel: { borderWidth: 1, borderRadius: 14, marginTop: 10, paddingVertical: 6, alignItems: 'center', overflow: 'hidden' },
   hexApply: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
   hexApplyText: { fontSize: 12, fontWeight: '700' },
   toggleRow: {

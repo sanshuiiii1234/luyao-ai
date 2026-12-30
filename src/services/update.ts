@@ -16,7 +16,6 @@ interface NativeUpdateModule {
 
 const native = NativeModules.LuyaoUpdate as NativeUpdateModule | undefined;
 
-const REPO_KEY = 'luyao.updateRepo.v1';
 const LAST_CHECK_KEY = 'luyao.lastUpdateCheck.v1';
 export const UPDATE_PROGRESS_EVENT = 'LuyaoUpdateProgress';
 
@@ -89,23 +88,9 @@ export function formatSpeed(bps: number): string {
   return `${formatBytes(bps)}/s`;
 }
 
-/** 获取已保存的 GitHub 更新仓库（owner/repo） */
+/** 更新仓库固定为内置官方地址，不在应用内显示或允许修改 */
 export async function getUpdateRepo(): Promise<string> {
-  try {
-    const saved = await AsyncStorage.getItem(REPO_KEY);
-    return (saved || '').trim() || DEFAULT_UPDATE_REPO.trim();
-  } catch {
-    return DEFAULT_UPDATE_REPO.trim();
-  }
-}
-
-export async function setUpdateRepo(repo: string): Promise<void> {
-  try {
-    const clean = repo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
-    await AsyncStorage.setItem(REPO_KEY, clean);
-  } catch {
-    // 存储失败不影响当次会话
-  }
+  return DEFAULT_UPDATE_REPO.trim();
 }
 
 /** 距上次静默检查是否已超过 24 小时 */
