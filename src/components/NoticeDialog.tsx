@@ -4,6 +4,7 @@ import { Txt as Text } from './Txt';
 import { TOP_INSET } from '../constants/insets';
 import type { Theme } from '../constants/theme';
 import type { NoticeItem } from '../services/notice';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   notice: NoticeItem | null;
@@ -14,6 +15,7 @@ interface Props {
 
 /** 冷启动站内通知弹窗：样式随主题，按钮行为由 notice.json 的 action 决定 */
 export function NoticeDialog({ notice, theme, onClose, onUpdate }: Props) {
+  const S = useScaledStyles(styles);
   if (!notice) return null;
   const action = notice.action || 'none';
   const primaryLabel = action === 'update' ? '前往更新' : action === 'link' ? '查看详情' : '知道了';
@@ -32,26 +34,26 @@ export function NoticeDialog({ notice, theme, onClose, onUpdate }: Props) {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        <Pressable style={styles.mask} onPress={onClose} />
-        <View style={[styles.card, { backgroundColor: theme.device, borderColor: theme.border, marginTop: 70 + TOP_INSET }]}>
-          <Text style={[styles.title, { color: theme.ink }]}>{notice.title}</Text>
-          <ScrollView style={styles.body} showsVerticalScrollIndicator bounces={false}>
-            <Text selectable style={[styles.text, { color: theme.muted }]}>{notice.body}</Text>
+        <Pressable style={S.mask} onPress={onClose} />
+        <View style={[S.card, { backgroundColor: theme.device, borderColor: theme.border, marginTop: 70 + TOP_INSET }]}>
+          <Text style={[S.title, { color: theme.ink }]}>{notice.title}</Text>
+          <ScrollView style={S.body} showsVerticalScrollIndicator bounces={false}>
+            <Text selectable style={[S.text, { color: theme.muted }]}>{notice.body}</Text>
           </ScrollView>
-          <View style={styles.actions}>
+          <View style={S.actions}>
             {action !== 'none' ? (
               <TouchableOpacity
                 onPress={onClose}
-                style={[styles.btn, { borderColor: theme.border, backgroundColor: theme.screen }]}
+                style={[S.btn, { borderColor: theme.border, backgroundColor: theme.screen }]}
               >
-                <Text style={[styles.btnText, { color: theme.muted }]}>知道了</Text>
+                <Text style={[S.btnText, { color: theme.muted }]}>知道了</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
               onPress={onPrimary}
-              style={[styles.btn, { borderColor: theme.accent, backgroundColor: theme.accent }]}
+              style={[S.btn, { borderColor: theme.accent, backgroundColor: theme.accent }]}
             >
-              <Text style={[styles.btnText, { color: theme.onAccent }]}>{primaryLabel}</Text>
+              <Text style={[S.btnText, { color: theme.onAccent }]}>{primaryLabel}</Text>
             </TouchableOpacity>
           </View>
         </View>

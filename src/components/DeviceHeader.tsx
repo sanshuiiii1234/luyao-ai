@@ -4,6 +4,7 @@ import { Txt as Text } from './Txt';
 import type { DeviceState } from '../types';
 import { STATE_LABELS, PERSONA_NAME } from '../constants/persona';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   theme: Theme;
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function DeviceHeader({ theme, state, mode, memoryCount, statusText, onOpenXiaozhi, onOpenCamera, onOpenMemory, onOpenSettings }: Props) {
+  const S = useScaledStyles(styles);
   const blink = useRef(new Animated.Value(1)).current;
   const pulse = useRef(new Animated.Value(0.55)).current;
 
@@ -53,45 +55,45 @@ export function DeviceHeader({ theme, state, mode, memoryCount, statusText, onOp
   const ledActive = state !== 'idle';
 
   return (
-    <View style={styles.wrap}>
-      <View style={[styles.camera, { backgroundColor: theme.border }]} />
-      <View style={styles.row}>
-        <Animated.View style={[styles.eyes, { opacity: blink }]}>
-          <View style={[styles.eye, { backgroundColor: theme.ink }]} />
-          <View style={[styles.eye, { backgroundColor: theme.ink }]} />
+    <View style={S.wrap}>
+      <View style={[S.camera, { backgroundColor: theme.border }]} />
+      <View style={S.row}>
+        <Animated.View style={[S.eyes, { opacity: blink }]}>
+          <View style={[S.eye, { backgroundColor: theme.ink }]} />
+          <View style={[S.eye, { backgroundColor: theme.ink }]} />
         </Animated.View>
 
-        <View style={styles.titleBox}>
-          <Text style={[styles.title, { color: theme.ink }]}>{PERSONA_NAME}</Text>
-          <View style={[styles.modeBadge, { backgroundColor: theme.accentSoft }]}>
-            <Text style={[styles.modeText, { color: theme.accent }]}>
+        <View style={S.titleBox}>
+          <Text style={[S.title, { color: theme.ink }]}>{PERSONA_NAME}</Text>
+          <View style={[S.modeBadge, { backgroundColor: theme.accentSoft }]}>
+            <Text style={[S.modeText, { color: theme.accent }]}>
               {mode === 'demo' ? '离线演示' : '自接 Agent'}
             </Text>
           </View>
         </View>
 
-        <Animated.View style={[styles.led, { backgroundColor: ledColor, opacity: ledActive ? pulse : 0.6 }]} />
+        <Animated.View style={[S.led, { backgroundColor: ledColor, opacity: ledActive ? pulse : 0.6 }]} />
 
         {onOpenXiaozhi ? (
           <TouchableOpacity
-            style={[styles.chip, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
+            style={[S.chip, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
             onPress={onOpenXiaozhi}
             accessibilityLabel="小智模式"
           >
-            <Text style={[styles.chipText, { color: theme.accent }]}>小智</Text>
+            <Text style={[S.chipText, { color: theme.accent }]}>小智</Text>
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity style={[styles.chip, { borderColor: theme.border }]} onPress={onOpenCamera} accessibilityLabel="让她看一眼">
-          <Text style={[styles.chipText, { color: theme.muted }]}>看一眼</Text>
+        <TouchableOpacity style={[S.chip, { borderColor: theme.border }]} onPress={onOpenCamera} accessibilityLabel="让她看一眼">
+          <Text style={[S.chipText, { color: theme.muted }]}>看一眼</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.chip, { borderColor: theme.border }]} onPress={onOpenMemory} accessibilityLabel="记忆">
-          <Text style={[styles.chipText, { color: theme.muted }]}>记忆 {memoryCount}</Text>
+        <TouchableOpacity style={[S.chip, { borderColor: theme.border }]} onPress={onOpenMemory} accessibilityLabel="记忆">
+          <Text style={[S.chipText, { color: theme.muted }]}>记忆 {memoryCount}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.chip, { borderColor: theme.border }]} onPress={onOpenSettings} accessibilityLabel="设置">
-          <Text style={[styles.chipText, { color: theme.muted }]}>设置</Text>
+        <TouchableOpacity style={[S.chip, { borderColor: theme.border }]} onPress={onOpenSettings} accessibilityLabel="设置">
+          <Text style={[S.chipText, { color: theme.muted }]}>设置</Text>
         </TouchableOpacity>
       </View>
-      <Text style={[styles.status, { color: ledActive ? theme.accent : theme.faint }]} numberOfLines={1}>
+      <Text style={[S.status, { color: ledActive ? theme.accent : theme.faint }]} numberOfLines={1}>
         {statusText || STATE_LABELS[state]}
       </Text>
     </View>

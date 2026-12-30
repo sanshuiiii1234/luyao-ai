@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   theme: Theme;
@@ -22,6 +23,7 @@ const MAX_MS = 60_000;
  * 左侧的「语音 / 键盘」胶囊负责在语音条与文字输入框之间切换。
  */
 export function TalkButton({ theme, recording, disabled, onStart, onFinish }: Props) {
+  const S = useScaledStyles(styles);
   const [pressed, setPressed] = useState(false);
   const [cancelArmed, setCancelArmed] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -105,11 +107,11 @@ export function TalkButton({ theme, recording, disabled, onStart, onFinish }: Pr
   }
 
   return (
-    <View style={[styles.wrap, { opacity: disabled ? 0.55 : 1 }]} {...panRef.current.panHandlers}>
+    <View style={[S.wrap, { opacity: disabled ? 0.55 : 1 }]} {...panRef.current.panHandlers}>
       <View
         pointerEvents="none"
         style={[
-          styles.pill,
+          S.pill,
           {
             borderColor: cancelArmed ? theme.danger : active ? theme.accent : theme.border,
             backgroundColor: cancelArmed ? '#FFE3E6' : active ? theme.accentSoft : theme.input,
@@ -117,26 +119,26 @@ export function TalkButton({ theme, recording, disabled, onStart, onFinish }: Pr
         ]}
       >
         {cancelArmed ? (
-          <Text style={[styles.label, { color: theme.danger }]}>松开 取消</Text>
+          <Text style={[S.label, { color: theme.danger }]}>松开 取消</Text>
         ) : active ? (
-          <View style={styles.liveRow}>
-            <View style={styles.wave}>
-              <View style={[styles.bar, { height: 8, backgroundColor: theme.accent }]} />
-              <View style={[styles.bar, { height: 14, backgroundColor: theme.accent }]} />
-              <View style={[styles.bar, { height: 10, backgroundColor: theme.accent }]} />
-              <View style={[styles.bar, { height: 16, backgroundColor: theme.accent }]} />
+          <View style={S.liveRow}>
+            <View style={S.wave}>
+              <View style={[S.bar, { height: 8, backgroundColor: theme.accent }]} />
+              <View style={[S.bar, { height: 14, backgroundColor: theme.accent }]} />
+              <View style={[S.bar, { height: 10, backgroundColor: theme.accent }]} />
+              <View style={[S.bar, { height: 16, backgroundColor: theme.accent }]} />
             </View>
-            <Text style={[styles.label, { color: theme.accent }]}>松手发送 · {seconds}s</Text>
+            <Text style={[S.label, { color: theme.accent }]}>松手发送 · {seconds}s</Text>
           </View>
         ) : (
-          <View style={styles.liveRow}>
-            <View style={[styles.micDot, { backgroundColor: theme.accent }]} />
-            <Text style={[styles.label, { color: theme.ink }]}>按住 说话</Text>
+          <View style={S.liveRow}>
+            <View style={[S.micDot, { backgroundColor: theme.accent }]} />
+            <Text style={[S.label, { color: theme.ink }]}>按住 说话</Text>
           </View>
         )}
       </View>
       {active && !cancelArmed ? (
-        <Text pointerEvents="none" style={[styles.tip, { color: theme.faint }]}>上滑取消</Text>
+        <Text pointerEvents="none" style={[S.tip, { color: theme.faint }]}>上滑取消</Text>
       ) : null}
     </View>
   );

@@ -10,6 +10,7 @@ import {
   openInstallSettings,
   type DownloadProgress, type MirrorSpeed, type ReleaseInfo,
 } from '../services/update';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   visible: boolean;
@@ -24,6 +25,7 @@ function errorText(e: unknown): string {
 }
 
 export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', onNotice }: Props) {
+  const S = useScaledStyles(styles);
   const [tab, setTab] = useState<'update' | 'log'>(initialTab);
   const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [includePrerelease, setIncludePrerelease] = useState(false);
@@ -148,35 +150,35 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
   const renderRelease = (info: ReleaseInfo, canDownload: boolean) => {
     const expanded = expandedTag === info.tag;
     return (
-      <View key={info.tag} style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
+      <View key={info.tag} style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
         <TouchableOpacity onPress={() => setExpandedTag(expanded ? '' : info.tag)}>
-          <View style={styles.rowBetween}>
-            <Text style={[styles.version, { color: theme.accent }]}>v{info.version || info.tag}</Text>
+          <View style={S.rowBetween}>
+            <Text style={[S.version, { color: theme.accent }]}>v{info.version || info.tag}</Text>
             {info.prerelease ? (
-              <View style={[styles.badge, { backgroundColor: theme.accentSoft }]}>
-                <Text style={[styles.badgeText, { color: theme.accent }]}>测试版</Text>
+              <View style={[S.badge, { backgroundColor: theme.accentSoft }]}>
+                <Text style={[S.badgeText, { color: theme.accent }]}>测试版</Text>
               </View>
             ) : null}
           </View>
-          <Text style={[styles.title, { color: theme.ink }]} numberOfLines={2}>{info.title || info.tag}</Text>
-          <Text style={[styles.meta, { color: theme.faint }]}>
+          <Text style={[S.title, { color: theme.ink }]} numberOfLines={2}>{info.title || info.tag}</Text>
+          <Text style={[S.meta, { color: theme.faint }]}>
             {info.publishedAt ? info.publishedAt.slice(0, 10) : '—'}
             {info.apkSize > 0 ? ` · ${formatBytes(info.apkSize)}` : ''}
             {expanded ? ' · 点击收起' : ' · 点击展开说明'}
           </Text>
         </TouchableOpacity>
         {expanded ? (
-          <View style={styles.expanded}>
-            <Text selectable style={[styles.body, { color: theme.muted }]}>
+          <View style={S.expanded}>
+            <Text selectable style={[S.body, { color: theme.muted }]}>
               {info.body?.trim() || '该版本没有填写更新说明。'}
             </Text>
             {canDownload && info.apkUrl ? (
               <TouchableOpacity
                 onPress={() => void doDownload(info)}
                 disabled={downloading}
-                style={[styles.btn, { backgroundColor: theme.accent, opacity: downloading ? 0.6 : 1 }]}
+                style={[S.btn, { backgroundColor: theme.accent, opacity: downloading ? 0.6 : 1 }]}
               >
-                <Text style={[styles.btnText, { color: theme.onAccent }]}>
+                <Text style={[S.btnText, { color: theme.onAccent }]}>
                   {downloading ? '正在下载…' : `下载并安装 v${info.version}`}
                 </Text>
               </TouchableOpacity>
@@ -195,40 +197,43 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
       theme={theme}
       onClose={onClose}
       tabs={
-        <View style={[styles.tabs, { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
+        <View style={[S.tabs, { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
           {([['update', '检查更新'], ['log', '更新日志']] as const).map(([key, label]) => (
             <TouchableOpacity
               key={key}
               onPress={() => setTab(key)}
               style={[
-                styles.tabBtn,
+                S.tabBtn,
                 { borderColor: tab === key ? theme.accent : theme.border, backgroundColor: tab === key ? theme.accentSoft : theme.screen },
               ]}
             >
-              <Text style={[styles.tabText, { color: tab === key ? theme.accent : theme.muted }]}>{label}</Text>
+              <Text style={[S.tabText, { color: tab === key ? theme.accent : theme.muted }]}>{label}</Text>
             </TouchableOpacity>
           ))}
         </View>
       }
     >
       {!isUpdateSupported() ? (
-        <Text style={[styles.note, { color: theme.danger }]}>当前平台不支持应用内更新，仅 Android 可用。</Text>
+        <Text style={[S.note, { color: theme.danger }]}>当前平台不支持应用内更新，仅 Android 可用。</Text>
       ) : null}
 
       {tab === 'update' ? (
         <View>
-          <View style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
-            <Text style={[styles.section, { color: theme.accent }]}>当前版本</Text>
-            <Text style={[styles.bigVersion, { color: theme.ink }]}>AI·LuYao v{appVersion}</Text>
-            <Text style={[styles.note, { color: theme.faint }]}>
+          <View style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
+            <Text style={[S.section, { color: theme.accent }]}>当前版本</Text>
+            <Text style={[S.bigVersion, { color: theme.ink }]}>AI·LuYao v{appVersion}</Text>
+            <Text style={[S.note, { color: theme.faint }]}>
               更新走官方 GitHub Releases，自动测速挑选最快镜像，并支持多线路并行分段下载。
+            </Text>
+            <Text style={[S.note, { color: theme.faint }]}>
+              开发者：山水 · 更新反馈群：QQ 762945348 · GitHub：sanshuiiii1234/luyao-ai
             </Text>
           </View>
 
-          <View style={[styles.toggleRow, { borderColor: theme.border, backgroundColor: theme.screen }]}>
+          <View style={[S.toggleRow, { borderColor: theme.border, backgroundColor: theme.screen }]}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.toggleTitle, { color: theme.ink }]}>包含测试版</Text>
-              <Text style={[styles.toggleSub, { color: theme.faint }]}>开启后从 Releases 列表里检查预发布版本</Text>
+              <Text style={[S.toggleTitle, { color: theme.ink }]}>包含测试版</Text>
+              <Text style={[S.toggleSub, { color: theme.faint }]}>开启后从 Releases 列表里检查预发布版本</Text>
             </View>
             <Switch
               value={includePrerelease}
@@ -241,84 +246,84 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
           <TouchableOpacity
             onPress={() => void doCheck()}
             disabled={checking}
-            style={[styles.btn, { backgroundColor: theme.accent, opacity: checking ? 0.6 : 1 }]}
+            style={[S.btn, { backgroundColor: theme.accent, opacity: checking ? 0.6 : 1 }]}
           >
-            <Text style={[styles.btnText, { color: theme.onAccent }]}>
+            <Text style={[S.btnText, { color: theme.onAccent }]}>
               {checking ? '正在通过镜像检查…' : '检查更新'}
             </Text>
           </TouchableOpacity>
 
-          {message ? <Text style={[styles.message, { color: theme.accent }]}>{message}</Text> : null}
-          {error ? <Text style={[styles.message, { color: theme.danger }]}>{error}</Text> : null}
+          {message ? <Text style={[S.message, { color: theme.accent }]}>{message}</Text> : null}
+          {error ? <Text style={[S.message, { color: theme.danger }]}>{error}</Text> : null}
 
           {latest ? (
             <View style={{ marginTop: 12 }}>
               {renderRelease(latest, true)}
-              <View style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.section, { color: theme.accent, marginTop: 0, marginBottom: 0 }]}>下载线路</Text>
+              <View style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
+                <View style={S.rowBetween}>
+                  <Text style={[S.section, { color: theme.accent, marginTop: 0, marginBottom: 0 }]}>下载线路</Text>
                   <TouchableOpacity
                     onPress={() => void doProbe(latest.apkUrl)}
                     disabled={probing || downloading}
-                    style={[styles.smallBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft, opacity: (probing || downloading) ? 0.6 : 1 }]}
+                    style={[S.smallBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft, opacity: (probing || downloading) ? 0.6 : 1 }]}
                   >
-                    <Text style={[styles.smallBtnText, { color: theme.accent }]}>
+                    <Text style={[S.smallBtnText, { color: theme.accent }]}>
                       {probing ? '测速中…' : '测速选源'}
                     </Text>
                   </TouchableOpacity>
                 </View>
-                <Text style={[styles.note, { color: theme.faint }]}>
+                <Text style={[S.note, { color: theme.faint }]}>
                   {preferredMirror
                     ? `已优先线路：${preferredMirror}（其余线路并行分担）`
                     : '自动：测速选最快线路，多线路并行分段加速。'}
                 </Text>
                 {mirrors.length > 0 ? (
-                  <View style={styles.mirrorWrap}>
+                  <View style={S.mirrorWrap}>
                     {mirrors.map((m) => {
                       const active = preferredMirror === m.label;
                       return (
                         <TouchableOpacity
                           key={m.label}
                           onPress={() => setPreferredMirror(active ? '' : m.label)}
-                          style={[styles.mirrorChip, {
+                          style={[S.mirrorChip, {
                             borderColor: active ? theme.accent : theme.border,
                             backgroundColor: active ? theme.accentSoft : theme.device,
                           }]}
                         >
-                          <Text style={[styles.mirrorText, { color: active ? theme.accent : theme.muted }]}>
+                          <Text style={[S.mirrorText, { color: active ? theme.accent : theme.muted }]}>
                             {m.label} · {formatSpeed(m.speedBps)}
                           </Text>
                         </TouchableOpacity>
                       );
                     })}
                     {preferredMirror ? (
-                      <TouchableOpacity onPress={() => setPreferredMirror('')} style={styles.mirrorChip}>
-                        <Text style={[styles.mirrorText, { color: theme.accent }]}>恢复自动</Text>
+                      <TouchableOpacity onPress={() => setPreferredMirror('')} style={S.mirrorChip}>
+                        <Text style={[S.mirrorText, { color: theme.accent }]}>恢复自动</Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>
                 ) : null}
-                <Text style={[styles.note, { color: theme.faint }]}>加速节点部分由 MirrorHub 提供。</Text>
+                <Text style={[S.note, { color: theme.faint }]}>加速节点部分由 MirrorHub 提供。</Text>
               </View>
               {progress && downloading ? (
-                <View style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.progressTitle, { color: theme.ink }]}>下载安装包</Text>
-                    <Text style={[styles.progressTitle, { color: theme.accent }]}>{progress.percent}%</Text>
+                <View style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
+                  <View style={S.rowBetween}>
+                    <Text style={[S.progressTitle, { color: theme.ink }]}>下载安装包</Text>
+                    <Text style={[S.progressTitle, { color: theme.accent }]}>{progress.percent}%</Text>
                   </View>
-                  <View style={[styles.progressTrack, { backgroundColor: theme.border }]}>
-                    <View style={[styles.progressFill, { backgroundColor: theme.accent, width: `${progress.percent}%` }]} />
+                  <View style={[S.progressTrack, { backgroundColor: theme.border }]}>
+                    <View style={[S.progressFill, { backgroundColor: theme.accent, width: `${progress.percent}%` }]} />
                   </View>
-                  <Text style={[styles.meta, { color: theme.faint }]}>
+                  <Text style={[S.meta, { color: theme.faint }]}>
                     {formatBytes(progress.bytes)} / {formatBytes(progress.total)} · {formatSpeed(progress.speedBps)}
                     {progress.label ? ` · ${progress.label}` : ''}
                     {progress.line > 1 ? `（${progress.line} 路并行）` : ''}
                   </Text>
                   <TouchableOpacity
                     onPress={() => { cancelDownload(); setDownloading(false); setError('已取消下载'); }}
-                    style={[styles.ghostBtn, { borderColor: theme.border, marginTop: 10 }]}
+                    style={[S.ghostBtn, { borderColor: theme.border, marginTop: 10 }]}
                   >
-                    <Text style={[styles.ghostText, { color: theme.muted }]}>取消下载</Text>
+                    <Text style={[S.ghostText, { color: theme.muted }]}>取消下载</Text>
                   </TouchableOpacity>
                 </View>
               ) : null}
@@ -326,9 +331,9 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
                 <TouchableOpacity
                   onPress={() => void doInstall(downloadedPath)}
                   disabled={installing}
-                  style={[styles.btn, { backgroundColor: theme.accent, opacity: installing ? 0.6 : 1 }]}
+                  style={[S.btn, { backgroundColor: theme.accent, opacity: installing ? 0.6 : 1 }]}
                 >
-                  <Text style={[styles.btnText, { color: theme.onAccent }]}>
+                  <Text style={[S.btnText, { color: theme.onAccent }]}>
                     {installing ? '正在拉起安装…' : '立即安装'}
                   </Text>
                 </TouchableOpacity>
@@ -338,22 +343,22 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
         </View>
       ) : (
         <View>
-          <Text style={[styles.section, { color: theme.accent }]}>GitHub 更新日志</Text>
-          {logsLoading ? <Text style={[styles.note, { color: theme.faint }]}>正在通过镜像获取更新日志…</Text> : null}
-          {logsError ? <Text style={[styles.note, { color: theme.danger }]}>{logsError}</Text> : null}
+          <Text style={[S.section, { color: theme.accent }]}>GitHub 更新日志</Text>
+          {logsLoading ? <Text style={[S.note, { color: theme.faint }]}>正在通过镜像获取更新日志…</Text> : null}
+          {logsError ? <Text style={[S.note, { color: theme.danger }]}>{logsError}</Text> : null}
           {logs.length > 0 ? (
             logs.map((r) => renderRelease(r, compareVersions(r.version, appVersion) !== 0))
           ) : !logsLoading ? (
             <View>
-              <Text style={[styles.note, { color: theme.faint }]}>
+              <Text style={[S.note, { color: theme.faint }]}>
                 暂无在线更新日志，展示内置版本记录。
               </Text>
               {BUILTIN_RELEASE_NOTES.map((r) => (
-                <View key={r.version} style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
-                  <Text style={[styles.version, { color: theme.accent }]}>v{r.version}</Text>
-                  <Text style={[styles.meta, { color: theme.faint }]}>{r.date} · {r.title}</Text>
+                <View key={r.version} style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
+                  <Text style={[S.version, { color: theme.accent }]}>v{r.version}</Text>
+                  <Text style={[S.meta, { color: theme.faint }]}>{r.date} · {r.title}</Text>
                   {r.notes.map((n, i) => (
-                    <Text key={i} style={[styles.body, { color: theme.muted }]}>· {n}</Text>
+                    <Text key={i} style={[S.body, { color: theme.muted }]}>· {n}</Text>
                   ))}
                 </View>
               ))}

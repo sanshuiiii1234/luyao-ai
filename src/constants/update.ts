@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '0.38.1';
+export const APP_VERSION = '0.39.0';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '0.39.0',
+    date: '2026-12-31',
+    title: 'AI·LuYao v0.39.0',
+    notes: [
+      '修复颜料盘无法调出：改为纯原生调色盘，色相条 + 饱和度/明度面板，拖动实时生效',
+      '首次启动新增屏幕适配向导：先确认圆屏/方屏/手机，再实时调节 UI 大小、显示密度（等效 DPI）、字体与圆屏内收',
+      '全局 UI 布局优化，支持 UI 缩放与 Wear OS 圆屏/小屏紧凑布局',
+      '更多页与更新页标注开发者山水、QQ 群 762945348 与 GitHub 仓库地址',
+    ],
+  },
   {
     version: '0.38.1',
     date: '2026-12-31',

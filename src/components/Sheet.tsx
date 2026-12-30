@@ -3,6 +3,7 @@ import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, V
 import { Txt as Text } from './Txt';
 import { TOP_INSET } from '../constants/insets';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   visible: boolean;
@@ -19,21 +20,22 @@ interface Props {
 }
 
 export function Sheet({ visible, title, theme, onClose, children, full, tabs, modal }: Props) {
+  const S = useScaledStyles(styles);
   if (!visible) return null;
   const content = (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Pressable style={[styles.mask, { backgroundColor: 'rgba(80,32,50,0.36)' }]} onPress={onClose} />
-      <View style={[styles.panel, full && styles.panelFull, { backgroundColor: theme.device, borderColor: full ? 'transparent' : theme.border }]}>
-        <View style={[styles.header, { borderColor: theme.border, paddingTop: full ? 13 + TOP_INSET : 13 }]}>
-          <Text style={[styles.title, { color: theme.ink }]}>{title}</Text>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.close}>
-            <Text style={[styles.closeText, { color: theme.muted }]}>关闭</Text>
+      <Pressable style={[S.mask, { backgroundColor: 'rgba(80,32,50,0.36)' }]} onPress={onClose} />
+      <View style={[S.panel, full && S.panelFull, { backgroundColor: theme.device, borderColor: full ? 'transparent' : theme.border }]}>
+        <View style={[S.header, { borderColor: theme.border, paddingTop: full ? 13 + TOP_INSET : 13 }]}>
+          <Text style={[S.title, { color: theme.ink }]}>{title}</Text>
+          <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={S.close}>
+            <Text style={[S.closeText, { color: theme.muted }]}>关闭</Text>
           </TouchableOpacity>
         </View>
         {tabs}
         <ScrollView
-          style={styles.body}
-          contentContainerStyle={styles.bodyContent}
+          style={S.body}
+          contentContainerStyle={S.bodyContent}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => Keyboard.dismiss()}
           nestedScrollEnabled={false}

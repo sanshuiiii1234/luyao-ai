@@ -1,10 +1,10 @@
 {
   "notices": [
     {
-      "id": "2026-12-31-v0.38.1-mirror-speed",
-      "title": "AI·LuYao v0.38.1 下载提速",
-      "body": "应用内更新改为自动测速挑选最快镜像，并支持多线路并行分段下载、单段失败自动换线；接入自动巡检节点池，更新页也可手动「测速选源」。\n\n点「前往更新」即可下载安装新版。",
-      "min_app_version": "0.38.1",
+      "id": "2026-12-31-v0.39.0-adaptation",
+      "title": "AI·LuYao v0.39.0 适配升级",
+      "body": "修复颜料盘无法调出；首次启动新增屏幕适配向导（圆屏/方屏/手机 + UI 大小与显示密度调节），全局布局支持缩放并适配 Wear OS 圆屏/小屏。\n\n开发者：山水 · 更新反馈群 QQ 762945348 · GitHub：sanshuiiii1234/luyao-ai。点「前往更新」安装新版。",
+      "min_app_version": "0.39.0",
       "action": "update",
       "action_url": ""
     }

@@ -20,9 +20,12 @@ import { Sheet } from './Sheet';
 import { UpdateSheet } from './UpdateSheet';
 import { NoticeDialog } from './NoticeDialog';
 import { ColorWheel } from './ColorWheel';
+import { SetupWizard } from './SetupWizard';
+import { useDisplay, useScaledStyles } from '../constants/display';
 import {
   appVersionName, checkUpdate, getUpdateRepo, isUpdateSupported, markChecked, shouldSilentCheck,
 } from '../services/update';
+import { APP_VERSION } from '../constants/update';
 import {
   fetchNotices, getSeenNoticeIds, markNoticeSeen, pickCurrentNotice, type NoticeItem,
 } from '../services/notice';
@@ -35,9 +38,11 @@ interface Props {
   onBack?: () => void;
 }
 
-const APP_VERSION = '0.37.2';
-
 export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onBack }: Props) {
+  const display = useDisplay();
+  const S = useScaledStyles(styles);
+  const [showSetup, setShowSetup] = useState(!display.prefs.initialized);
+  const [setupStep, setSetupStep] = useState<'shape' | 'tune'>('shape');
   const x = useRelay();
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const [input, setInput] = useState('');
@@ -84,54 +89,54 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
     const activePreset = presets.find((p) => p.value.toUpperCase() === value.toUpperCase());
     return (
       <>
-        <Text style={[styles.section, { color: theme.accent }]}>{title}</Text>
-        <View style={styles.presetRow}>
+        <Text style={[S.section, { color: theme.accent }]}>{title}</Text>
+        <View style={S.presetRow}>
           {presets.map((p) => {
             const active = p.value.toUpperCase() === value.toUpperCase();
             return (
               <TouchableOpacity
                 key={p.value}
                 onPress={() => applyHex(p.value)}
-                style={[styles.swatch, { backgroundColor: p.value, borderColor: active ? theme.ink : theme.border }]}
+                style={[S.swatch, { backgroundColor: p.value, borderColor: active ? theme.ink : theme.border }]}
                 accessibilityLabel={`${title} ${p.label}`}
               >
-                {active ? <View style={[styles.swatchDot, { backgroundColor: theme.accent }]} /> : null}
+                {active ? <View style={[S.swatchDot, { backgroundColor: theme.accent }]} /> : null}
               </TouchableOpacity>
             );
           })}
         </View>
-        <View style={styles.hexRow}>
+        <View style={S.hexRow}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
             placeholder={activePreset?.value || '#D64C77'}
             placeholderTextColor={theme.faint}
-            style={[styles.field, { flex: 1, minWidth: 96, borderColor: theme.border, backgroundColor: theme.input, color: theme.ink }]}
+            style={[S.field, { flex: 1, minWidth: 96, borderColor: theme.border, backgroundColor: theme.input, color: theme.ink }]}
           />
           <TouchableOpacity
             onPress={() => applyHex(normalizeHex(draft, value))}
-            style={[styles.hexApply, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
+            style={[S.hexApply, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
           >
-            <Text style={[styles.hexApplyText, { color: theme.accent }]}>应用</Text>
+            <Text style={[S.hexApplyText, { color: theme.accent }]}>应用</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setColorPanel(colorPanel === id ? null : id)}
-            style={[styles.hexApply, { borderColor: colorPanel === id ? theme.accent : theme.border, backgroundColor: theme.screen }]}
+            style={[S.hexApply, { borderColor: colorPanel === id ? theme.accent : theme.border, backgroundColor: theme.screen }]}
           >
-            <Text style={[styles.hexApplyText, { color: colorPanel === id ? theme.accent : theme.muted }]}>颜料盘</Text>
+            <Text style={[S.hexApplyText, { color: colorPanel === id ? theme.accent : theme.muted }]}>颜料盘</Text>
           </TouchableOpacity>
           {auto?.active ? (
             <TouchableOpacity
               onPress={auto.onPress}
-              style={[styles.hexApply, { borderColor: theme.border, backgroundColor: theme.screen }]}
+              style={[S.hexApply, { borderColor: theme.border, backgroundColor: theme.screen }]}
             >
-              <Text style={[styles.hexApplyText, { color: theme.muted }]}>自动</Text>
+              <Text style={[S.hexApplyText, { color: theme.muted }]}>自动</Text>
             </TouchableOpacity>
           ) : null}
         </View>
         {colorPanel === id ? (
-          <View style={[styles.colorPanel, { borderColor: theme.border, backgroundColor: theme.screen }]}>
-            <ColorWheel value={value} onChange={applyHex} />
+          <View style={[S.colorPanel, { borderColor: theme.border, backgroundColor: theme.screen }]}>
+            <ColorWheel value={value} onChange={applyHex} theme={theme} />
           </View>
         ) : null}
       </>
@@ -149,7 +154,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
 
   // 冷启动站内通知（notice.json）+ 每日一次静默更新检查；失败静默，不打断启动
   useEffect(() => {
-    if (!isUpdateSupported()) return;
+    if (!isUpdateSupported() || !display.prefs.initialized) return;
     const timer = setTimeout(() => {
       void (async () => {
         const repo = await getUpdateRepo();
@@ -173,7 +178,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
       })();
     }, 1200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [display.prefs.initialized]);
 
   const toggleDefaultLive = () => {
     const next = !defaultLive;
@@ -255,91 +260,97 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
   const setTts = (p: TtsProvider) => x.setVoiceCfg((v) => ({ ...v, ttsProvider: p }));
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: theme.header }]}>
+    <SafeAreaView style={[S.root, { backgroundColor: theme.header }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <RNStatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.device, { backgroundColor: theme.screen }]}>
-          <View style={[styles.header, { backgroundColor: theme.header, paddingTop: 10 + TOP_INSET }]}>
-            <View style={styles.headerRow}>
-              <View style={styles.titleBox}>
-                <Text numberOfLines={1} style={[styles.title, { color: theme.headerInk }]}>AI·LuYao</Text>
+      <KeyboardAvoidingView style={S.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={[S.device, { backgroundColor: theme.screen }]}>
+          <View style={[S.header, {
+            backgroundColor: theme.header,
+            paddingTop: 10 + TOP_INSET,
+            ...(display.roundInset ? { paddingHorizontal: display.roundInset } : {}),
+          }]}>
+            <View style={S.headerRow}>
+              <View style={S.titleBox}>
+                <Text numberOfLines={1} style={[S.title, { color: theme.headerInk }]}>AI·LuYao</Text>
                 <TouchableOpacity
                   onPress={() => setShowPersona(true)}
-                  style={[styles.badge, { backgroundColor: theme.headerSoft }]}
+                  style={[S.badge, { backgroundColor: theme.headerSoft }]}
                   accessibilityLabel="编辑人设"
                 >
-                  <Text style={[styles.badgeText, { color: theme.headerInk }]}>
+                  <Text style={[S.badgeText, { color: theme.headerInk }]}>
                     {`人设 · ${x.agentCfg.persona.aiName.trim() || '路遥'}`}
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => { Keyboard.dismiss(); setShowLive(true); }}
-                  style={[styles.badge, { backgroundColor: theme.headerSoft }]}
-                  accessibilityLabel="打开 Live 路遥"
-                >
-                  <Text style={[styles.badgeText, { color: theme.headerInk }]}>Live</Text>
-                </TouchableOpacity>
+                {display.compact ? null : (
+                  <TouchableOpacity
+                    onPress={() => { Keyboard.dismiss(); setShowLive(true); }}
+                    style={[S.badge, { backgroundColor: theme.headerSoft }]}
+                    accessibilityLabel="打开 Live 路遥"
+                  >
+                    <Text style={[S.badgeText, { color: theme.headerInk }]}>Live</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-              <View style={[styles.led, { backgroundColor: ledColor, borderColor: theme.headerSoft }]} />
+              <View style={[S.led, { backgroundColor: ledColor, borderColor: theme.headerSoft }]} />
               <TouchableOpacity
                 onPress={() => setShowConfig(true)}
-                style={[styles.chip, styles.headerChip, { backgroundColor: theme.headerSoft, borderColor: 'transparent' }]}
+                style={[S.chip, S.headerChip, { backgroundColor: theme.headerSoft, borderColor: 'transparent' }]}
                 accessibilityLabel="路遥模型与语音配置"
               >
-                <Text style={[styles.chipText, { color: theme.headerInk }]}>配置</Text>
+                <Text style={[S.chipText, { color: theme.headerInk }]}>配置</Text>
               </TouchableOpacity>
             </View>
-            <Text style={[styles.status, { color: theme.headerMuted }]} numberOfLines={2}>
+            <Text style={[S.status, { color: theme.headerMuted }]} numberOfLines={2}>
               {x.statusText}
             </Text>
           </View>
 
           <ScrollView
             ref={scrollRef}
-            style={[styles.chat, { backgroundColor: theme.screen }]}
-            contentContainerStyle={styles.chatContent}
+            style={[S.chat, { backgroundColor: theme.screen }]}
+            contentContainerStyle={[S.chatContent, display.roundInset ? { paddingHorizontal: display.roundInset } : null]}
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
             keyboardShouldPersistTaps="handled"
           >
             {!x.apiReady ? (
-              <View style={styles.empty}>
-                <View style={[styles.emptyIcon, { backgroundColor: theme.accentSoft }]}>
-                  <View style={[styles.emptyIconInner, { backgroundColor: theme.accent }]}>
-                    <View style={styles.emptyWave}>
-                      <View style={[styles.emptyBar, { height: 10 }]} />
-                      <View style={[styles.emptyBar, { height: 20 }]} />
-                      <View style={[styles.emptyBar, { height: 14 }]} />
-                      <View style={[styles.emptyBar, { height: 22 }]} />
+              <View style={S.empty}>
+                <View style={[S.emptyIcon, { backgroundColor: theme.accentSoft }]}>
+                  <View style={[S.emptyIconInner, { backgroundColor: theme.accent }]}>
+                    <View style={S.emptyWave}>
+                      <View style={[S.emptyBar, { height: 10 }]} />
+                      <View style={[S.emptyBar, { height: 20 }]} />
+                      <View style={[S.emptyBar, { height: 14 }]} />
+                      <View style={[S.emptyBar, { height: 22 }]} />
                     </View>
                   </View>
                 </View>
-                <Text style={[styles.emptyTitle, { color: theme.ink }]}>先把路遥接上线</Text>
-                <Text style={[styles.emptySub, { color: theme.faint }]}>
+                <Text style={[S.emptyTitle, { color: theme.ink }]}>先把路遥接上线</Text>
+                <Text style={[S.emptySub, { color: theme.faint }]}>
                   不再依赖小智或任何云托管：语音识别和播报默认用内置离线引擎，免费且无需配置；
                   只需要一个免费的大模型 Key（如 Agnes AI、智谱 glm-4-flash），点下面填进去就能聊。
                 </Text>
                 <TouchableOpacity
                   onPress={() => setShowConfig(true)}
-                  style={[styles.emptyBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
+                  style={[S.emptyBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
                 >
-                  <Text style={[styles.emptyBtnText, { color: theme.accent }]}>配置模型</Text>
+                  <Text style={[S.emptyBtnText, { color: theme.accent }]}>配置模型</Text>
                 </TouchableOpacity>
               </View>
             ) : x.messages.length === 0 ? (
-              <View style={styles.empty}>
-                <View style={[styles.emptyIcon, { backgroundColor: theme.accentSoft }]}>
-                  <View style={[styles.emptyIconInner, { backgroundColor: theme.accent }]}>
-                    <View style={styles.emptyWave}>
-                      <View style={[styles.emptyBar, { height: 10 }]} />
-                      <View style={[styles.emptyBar, { height: 20 }]} />
-                      <View style={[styles.emptyBar, { height: 14 }]} />
-                      <View style={[styles.emptyBar, { height: 22 }]} />
+              <View style={S.empty}>
+                <View style={[S.emptyIcon, { backgroundColor: theme.accentSoft }]}>
+                  <View style={[S.emptyIconInner, { backgroundColor: theme.accent }]}>
+                    <View style={S.emptyWave}>
+                      <View style={[S.emptyBar, { height: 10 }]} />
+                      <View style={[S.emptyBar, { height: 20 }]} />
+                      <View style={[S.emptyBar, { height: 14 }]} />
+                      <View style={[S.emptyBar, { height: 22 }]} />
                     </View>
                   </View>
                 </View>
-                <Text style={[styles.emptyTitle, { color: theme.ink }]}>和路遥说点什么</Text>
-                <Text style={[styles.emptySub, { color: theme.faint }]}>
+                <Text style={[S.emptyTitle, { color: theme.ink }]}>和路遥说点什么</Text>
+                <Text style={[S.emptySub, { color: theme.faint }]}>
                   按住下方按钮说话，松手发送，上滑取消。记忆保存在这台手机里，换模型、换服务都不会丢人设。
                 </Text>
               </View>
@@ -355,41 +366,44 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             )}
           </ScrollView>
 
-          <View style={[styles.quickBar, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+          <View style={[S.quickBar, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
             <TouchableOpacity
               onPress={() => x.setOptions((o) => ({ ...o, voiceOutput: !o.voiceOutput }))}
               style={[
-                styles.chip,
+                S.chip,
                 { borderColor: !x.options.voiceOutput ? theme.accent : theme.border, backgroundColor: !x.options.voiceOutput ? theme.accentSoft : theme.surface },
               ]}
             >
-              <Text style={[styles.chipText, { color: !x.options.voiceOutput ? theme.accent : theme.muted }]}>
+              <Text style={[S.chipText, { color: !x.options.voiceOutput ? theme.accent : theme.muted }]}>
                 {!x.options.voiceOutput ? '静音（只出字）' : '静音'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => setShowConfig(true)}
-              style={[styles.chip, { borderColor: theme.border, backgroundColor: theme.surface }]}
+              style={[S.chip, { borderColor: theme.border, backgroundColor: theme.surface }]}
             >
-              <Text style={[styles.chipText, { color: theme.accent }]}>记忆 {x.memories.length}</Text>
+              <Text style={[S.chipText, { color: theme.accent }]}>记忆 {x.memories.length}</Text>
             </TouchableOpacity>
             <View style={{ flex: 1 }} />
-            <Text style={[styles.chipText, { color: theme.faint }]}>
+            <Text style={[S.chipText, { color: theme.faint }]}>
               {x.voiceCfg.asrProvider === 'system' ? '系统识别' : x.voiceCfg.asrProvider === 'local' ? '离线识别' : x.voiceCfg.asrProvider === 'openai' ? '云端识别' : '识别已关'}
             </Text>
           </View>
 
-          <View style={[styles.inputRow, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+          <View style={[S.inputRow, {
+            backgroundColor: theme.surface, borderTopColor: theme.border,
+            ...(display.roundInset ? { paddingHorizontal: display.roundInset, paddingBottom: Math.max(8, display.roundInset / 2) } : {}),
+          }]}>
             <TouchableOpacity
               onPress={toggleInputMode}
               disabled={x.phase === 'listening' || x.phase === 'thinking'}
               style={[
-                styles.modeCapsule,
+                S.modeCapsule,
                 { borderColor: 'transparent', backgroundColor: theme.accentSoft },
                 (x.phase === 'listening' || x.phase === 'thinking') && { opacity: 0.5 },
               ]}
             >
-              <Text style={[styles.modeText, { color: theme.accent }]}>{inputMode === 'voice' ? '键盘' : '语音'}</Text>
+              <Text style={[S.modeText, { color: theme.accent }]}>{inputMode === 'voice' ? '键盘' : '语音'}</Text>
             </TouchableOpacity>
             {inputMode === 'voice' ? (
               <TalkButton
@@ -408,7 +422,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                   onSubmitEditing={submit}
                   placeholder={x.apiReady ? '说点什么…' : '请先点右上角「配置」填模型 Key'}
                   placeholderTextColor={theme.faint}
-                  style={[styles.input, { backgroundColor: theme.input, color: theme.ink }]}
+                  style={[S.input, { backgroundColor: theme.input, color: theme.ink }]}
                   multiline
                   maxLength={500}
                   editable={x.apiReady}
@@ -417,27 +431,27 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                   onPress={submit}
                   disabled={!input.trim() || !x.apiReady}
                   style={[
-                    styles.sendBtn,
+                    S.sendBtn,
                     {
                       backgroundColor: input.trim() && x.apiReady ? theme.accentSoft : theme.border,
                       borderColor: input.trim() && x.apiReady ? theme.accent : theme.border,
                     },
                   ]}
                 >
-                  <Text style={[styles.sendText, { color: input.trim() && x.apiReady ? theme.accent : theme.muted }]}>发送</Text>
+                  <Text style={[S.sendText, { color: input.trim() && x.apiReady ? theme.accent : theme.muted }]}>发送</Text>
                 </TouchableOpacity>
               </>
             )}
           </View>
 
           {x.notice ? (
-            <View style={[styles.toast, { backgroundColor: '#6B3049' }]} pointerEvents="none">
-              <Text style={[styles.toastText, { color: '#FFFFFF' }]} numberOfLines={3}>{x.notice}</Text>
+            <View style={[S.toast, { backgroundColor: '#6B3049' }]} pointerEvents="none">
+              <Text style={[S.toastText, { color: '#FFFFFF' }]} numberOfLines={3}>{x.notice}</Text>
             </View>
           ) : null}
 
           <Sheet visible={showConfig} full title="路遥 · 设置" theme={theme} onClose={() => setShowConfig(false)} tabs={
-            <View style={[styles.configTabs, { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
+            <View style={[S.configTabs, { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
               {([
                 ['model', '大模型'],
                 ['voice', '语音'],
@@ -448,11 +462,11 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                   key={key}
                   onPress={() => setConfigTab(key)}
                   style={[
-                    styles.configTabBtn,
+                    S.configTabBtn,
                     { borderColor: configTab === key ? theme.accent : theme.border, backgroundColor: configTab === key ? theme.accentSoft : theme.screen },
                   ]}
                 >
-                  <Text style={[styles.configTabText, { color: configTab === key ? theme.accent : theme.muted }]}>{label}</Text>
+                  <Text style={[S.configTabText, { color: configTab === key ? theme.accent : theme.muted }]}>{label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -460,12 +474,12 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             {configTab === 'model' ? (
               <>
 
-            <Text style={[styles.section, { color: theme.accent }]}>大模型（OpenAI 兼容）</Text>
-            <Text style={[styles.note, { color: theme.faint, marginTop: 0 }]}>
+            <Text style={[S.section, { color: theme.accent }]}>大模型（OpenAI 兼容）</Text>
+            <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
               内置 Agnes AI、智谱 glm-4-flash、硅基流动、OpenRouter 等免费预设：点选一个，再点下方链接去对应平台申请 Key 粘回来即可。
               每个平台的 Key 会分别记住，切换模型时自动带出对应 Key；Key 只保存在这台手机里，只发给你填的服务商。
             </Text>
-            <View style={styles.presetRow}>
+            <View style={S.presetRow}>
               {LLM_PRESETS.map((p) => {
                 const active = p.baseUrl ? x.agentCfg.baseUrl.trim() === p.baseUrl : false;
                 return (
@@ -473,11 +487,11 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                     key={p.id}
                     onPress={() => x.applyPreset(p)}
                     style={[
-                      styles.presetChip,
+                      S.presetChip,
                       { borderColor: active ? theme.accent : theme.border, backgroundColor: active ? theme.accentSoft : theme.screen },
                     ]}
                   >
-                    <Text style={[styles.presetText, { color: active ? theme.accent : theme.muted }]}>{p.name}</Text>
+                    <Text style={[S.presetText, { color: active ? theme.accent : theme.muted }]}>{p.name}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -485,9 +499,9 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             {activePreset?.keyUrl ? (
               <TouchableOpacity
                 onPress={() => openLink(activePreset.keyUrl)}
-                style={[styles.keyLinkRow, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
+                style={[S.keyLinkRow, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
               >
-                <Text style={[styles.keyLinkText, { color: theme.accent }]}>
+                <Text style={[S.keyLinkText, { color: theme.accent }]}>
                   {`没有 Key？去${activePreset.keyLabel || activePreset.name}申请 ↗`}
                 </Text>
               </TouchableOpacity>
@@ -510,27 +524,27 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
               onChange={x.setAgentApiKey}
               placeholder="粘贴你申请的 Key"
             />
-            <View style={styles.btnRow}>
+            <View style={S.btnRow}>
               <TouchableOpacity
                 onPress={() => { void x.runTest(); }}
-                style={[styles.primaryBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
+                style={[S.primaryBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
               >
-                <Text style={[styles.primaryText, { color: theme.accent }]}>
+                <Text style={[S.primaryText, { color: theme.accent }]}>
                   {x.testing ? '正在测试…' : '测试连接'}
                 </Text>
               </TouchableOpacity>
             </View>
             {x.testResult ? (
-              <Text style={[styles.note, { color: x.testResult.ok ? '#1F8A4C' : theme.danger }]}>
+              <Text style={[S.note, { color: x.testResult.ok ? '#1F8A4C' : theme.danger }]}>
                 {x.testResult.ok ? '连接正常：' : '连接失败：'}{x.testResult.message}
               </Text>
             ) : null}
 
             <TouchableOpacity
               onPress={() => { setShowConfig(false); setShowPersona(true); }}
-              style={[styles.keyLinkRow, { borderColor: theme.border, backgroundColor: theme.screen }]}
+              style={[S.keyLinkRow, { borderColor: theme.border, backgroundColor: theme.screen }]}
             >
-              <Text style={[styles.keyLinkText, { color: theme.accent }]}>
+              <Text style={[S.keyLinkText, { color: theme.accent }]}>
                 {`人设与称呼（${x.agentCfg.persona.aiName.trim() || '路遥'} / ${x.agentCfg.persona.userName.trim() || '阿雾'}）已移到顶栏「人设」→`}
               </Text>
             </TouchableOpacity>
@@ -538,14 +552,14 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             ) : null}
             {configTab === 'voice' ? (
               <>
-            <Text style={[styles.section, { color: theme.accent }]}>语音识别（ASR）</Text>
-            <View style={styles.segRow}>
+            <Text style={[S.section, { color: theme.accent }]}>语音识别（ASR）</Text>
+            <View style={S.segRow}>
               <SegBtn label="内置离线" active={x.voiceCfg.asrProvider === 'local'} theme={theme} onPress={() => setAsr('local')} />
               <SegBtn label="手机自带" active={x.voiceCfg.asrProvider === 'system'} theme={theme} onPress={() => setAsr('system')} />
               <SegBtn label="云端" active={asrCloud} theme={theme} onPress={() => setAsr('openai')} />
               <SegBtn label="关闭" active={x.voiceCfg.asrProvider === 'off'} theme={theme} onPress={() => setAsr('off')} />
             </View>
-            <Text style={[styles.note, { color: theme.faint }]}>
+            <Text style={[S.note, { color: theme.faint }]}>
               {x.voiceCfg.asrProvider === 'local'
                 ? '把中文识别模型（Paraformer，约 82MB）直接打包进了 App：不联网、不要 Key、不上传录音，也不受国产 ROM 限制系统识别的影响。松手后 1 秒左右出字。'
                 : x.voiceCfg.asrProvider === 'system'
@@ -556,7 +570,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             </Text>
             {asrCloud ? (
               <>
-                <View style={styles.presetRow}>
+                <View style={S.presetRow}>
                   {ASR_PRESETS.map((p) => {
                     const active = activeAsrPreset?.id === p.id;
                     return (
@@ -564,11 +578,11 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                         key={p.id}
                         onPress={() => x.applyAsrPreset(p)}
                         style={[
-                          styles.presetChip,
+                          S.presetChip,
                           { borderColor: active ? theme.accent : theme.border, backgroundColor: active ? theme.accentSoft : theme.screen },
                         ]}
                       >
-                        <Text style={[styles.presetText, { color: active ? theme.accent : theme.muted }]}>{p.name}</Text>
+                        <Text style={[S.presetText, { color: active ? theme.accent : theme.muted }]}>{p.name}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -583,26 +597,26 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                   onChange={(v) => x.setVoiceCfg((c) => ({ ...c, asrModel: v }))}
                   placeholder="FunAudioLLM/SenseVoiceSmall" />
                 {activeAsrPreset?.keyUrl ? (
-                  <TouchableOpacity onPress={() => openLink(activeAsrPreset.keyUrl)} style={styles.inlineLink}>
-                    <Text style={[styles.inlineLinkText, { color: theme.accent }]}>
+                  <TouchableOpacity onPress={() => openLink(activeAsrPreset.keyUrl)} style={S.inlineLink}>
+                    <Text style={[S.inlineLinkText, { color: theme.accent }]}>
                       {`没有 Key？去${activeAsrPreset.keyLabel || activeAsrPreset.name}申请 ↗`}
                     </Text>
                   </TouchableOpacity>
                 ) : (
-                  <TouchableOpacity onPress={() => openLink('https://cloud.siliconflow.cn/account/ak')} style={styles.inlineLink}>
-                    <Text style={[styles.inlineLinkText, { color: theme.accent }]}>去硅基流动申请 Key（SenseVoiceSmall 免费）↗</Text>
+                  <TouchableOpacity onPress={() => openLink('https://cloud.siliconflow.cn/account/ak')} style={S.inlineLink}>
+                    <Text style={[S.inlineLinkText, { color: theme.accent }]}>去硅基流动申请 Key（SenseVoiceSmall 免费）↗</Text>
                   </TouchableOpacity>
                 )}
               </>
             ) : null}
 
-            <Text style={[styles.section, { color: theme.accent }]}>语音播报（TTS）</Text>
-            <View style={styles.segRow}>
+            <Text style={[S.section, { color: theme.accent }]}>语音播报（TTS）</Text>
+            <View style={S.segRow}>
               <SegBtn label="内置离线" active={ttsLocal} theme={theme} onPress={() => setTts('local')} />
               <SegBtn label="手机自带" active={x.voiceCfg.ttsProvider === 'system'} theme={theme} onPress={() => setTts('system')} />
               <SegBtn label="云端接口" active={ttsCloud} theme={theme} onPress={() => setTts('openai')} />
             </View>
-            <Text style={[styles.note, { color: theme.faint }]}>
+            <Text style={[S.note, { color: theme.faint }]}>
               {ttsLocal
                 ? '内置离线女声「小雅」：不联网、不依赖系统引擎，回应最快。'
                 : x.voiceCfg.ttsProvider === 'system'
@@ -625,74 +639,74 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                 <Field label="音色 voice" theme={theme} value={x.voiceCfg.ttsVoice}
                   onChange={(v) => x.setVoiceCfg((c) => ({ ...c, ttsVoice: v }))}
                   placeholder="zh-CN-XiaoxiaoNeural 等" />
-                <TouchableOpacity onPress={() => openLink('https://platform.openai.com/api-keys')} style={styles.inlineLink}>
-                  <Text style={[styles.inlineLinkText, { color: theme.accent }]}>去 OpenAI 申请 Key ↗</Text>
+                <TouchableOpacity onPress={() => openLink('https://platform.openai.com/api-keys')} style={S.inlineLink}>
+                  <Text style={[S.inlineLinkText, { color: theme.accent }]}>去 OpenAI 申请 Key ↗</Text>
                 </TouchableOpacity>
               </>
             ) : null}
 
-            <Text style={[styles.section, { color: theme.accent }]}>语音测试</Text>
-            <Text style={[styles.note, { color: theme.faint, marginTop: 0 }]}>
+            <Text style={[S.section, { color: theme.accent }]}>语音测试</Text>
+            <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
               试听会按上面的「语音播报」设置念一句：手机自带音色或刚填的云端 TTS；听不到或报错都会在下面提示。
             </Text>
-            <View style={styles.btnRow}>
+            <View style={S.btnRow}>
               <TouchableOpacity
                 onPress={() => { void x.runVoiceTest(); }}
-                style={[styles.primaryBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
+                style={[S.primaryBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
               >
-                <Text style={[styles.primaryText, { color: theme.accent }]}>
+                <Text style={[S.primaryText, { color: theme.accent }]}>
                   {x.voiceTesting ? '正在播放…' : '试听声音'}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={x.stopVoiceTest}
-                style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}
+                style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}
               >
-                <Text style={[styles.ghostText, { color: theme.muted }]}>停止</Text>
+                <Text style={[S.ghostText, { color: theme.muted }]}>停止</Text>
               </TouchableOpacity>
             </View>
             {x.voiceTestResult ? (
-              <Text style={[styles.note, { color: x.voiceTestResult.ok ? '#1F8A4C' : theme.danger }]}>
+              <Text style={[S.note, { color: x.voiceTestResult.ok ? '#1F8A4C' : theme.danger }]}>
                 {x.voiceTestResult.ok ? '试听：' : '试听失败：'}{x.voiceTestResult.message}
               </Text>
             ) : null}
-            <View style={styles.btnRow}>
+            <View style={S.btnRow}>
               <TouchableOpacity
                 onPress={() => { void x.runAsrCheck(); }}
-                style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
+                style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
               >
-                <Text style={[styles.ghostText, { color: theme.accent }]}>检查语音识别环境</Text>
+                <Text style={[S.ghostText, { color: theme.accent }]}>检查语音识别环境</Text>
               </TouchableOpacity>
             </View>
             {x.asrCheckResult ? (
-              <Text style={[styles.note, { color: theme.muted }]}>{x.asrCheckResult}</Text>
+              <Text style={[S.note, { color: theme.muted }]}>{x.asrCheckResult}</Text>
             ) : null}
               </>
             ) : null}
             {configTab === 'look' ? (
               <>
-            <Text style={[styles.section, { color: theme.accent }]}>字体</Text>
-            <Text style={[styles.label, { color: theme.muted }]}>字体样式</Text>
-            <View style={styles.segRow}>
+            <Text style={[S.section, { color: theme.accent }]}>字体</Text>
+            <Text style={[S.label, { color: theme.muted }]}>字体样式</Text>
+            <View style={S.segRow}>
               {FONT_OPTIONS.map((f) => (
                 <TouchableOpacity
                   key={f.key}
                   onPress={() => updateAppearance({ font: f.key })}
-                  style={[styles.segBtn, { borderColor: appearance.font === f.key ? theme.accent : theme.border, backgroundColor: appearance.font === f.key ? theme.accentSoft : theme.screen }]}
+                  style={[S.segBtn, { borderColor: appearance.font === f.key ? theme.accent : theme.border, backgroundColor: appearance.font === f.key ? theme.accentSoft : theme.screen }]}
                 >
-                  <Text style={[styles.segText, { color: appearance.font === f.key ? theme.accent : theme.muted }]}>{f.label}</Text>
+                  <Text style={[S.segText, { color: appearance.font === f.key ? theme.accent : theme.muted }]}>{f.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={[styles.label, { color: theme.muted, marginTop: 12 }]}>字号</Text>
-            <View style={styles.segRow}>
+            <Text style={[S.label, { color: theme.muted, marginTop: 12 }]}>字号</Text>
+            <View style={S.segRow}>
               {FONT_SIZE_OPTIONS.map((f) => (
                 <TouchableOpacity
                   key={f.key}
                   onPress={() => updateAppearance({ fontSize: f.key })}
-                  style={[styles.segBtn, { borderColor: appearance.fontSize === f.key ? theme.accent : theme.border, backgroundColor: appearance.fontSize === f.key ? theme.accentSoft : theme.screen }]}
+                  style={[S.segBtn, { borderColor: appearance.fontSize === f.key ? theme.accent : theme.border, backgroundColor: appearance.fontSize === f.key ? theme.accentSoft : theme.screen }]}
                 >
-                  <Text style={[styles.segText, { color: appearance.fontSize === f.key ? theme.accent : theme.muted }]}>{f.label}</Text>
+                  <Text style={[S.segText, { color: appearance.fontSize === f.key ? theme.accent : theme.muted }]}>{f.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -710,90 +724,130 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
               (hex) => updateAppearance({ header: normalizeOptionalHex(hex) }),
               { active: !appearance.header, onPress: () => updateAppearance({ header: '' }) },
             )}
-            <Text style={[styles.note, { color: theme.faint }]}>主色影响按键与强调元素，底色影响页面背景，顶栏色可独立指定或自动跟随；支持预设色块、颜料盘与 HEX 输入，改完立刻生效并保存在本机。</Text>
+            <Text style={[S.note, { color: theme.faint }]}>主色影响按键与强调元素，底色影响页面背景，顶栏色可独立指定或自动跟随；支持预设色块、颜料盘与 HEX 输入，改完立刻生效并保存在本机。</Text>
             <TouchableOpacity
               onPress={() => updateAppearance(DEFAULT_APPEARANCE)}
-              style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 12 }]}
+              style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 12 }]}
             >
-              <Text style={[styles.ghostText, { color: theme.muted }]}>恢复默认淡粉外观</Text>
+              <Text style={[S.ghostText, { color: theme.muted }]}>恢复默认淡粉外观</Text>
             </TouchableOpacity>
               </>
             ) : null}
             {configTab === 'more' ? (
               <>
-            <Text style={[styles.section, { color: theme.accent }]}>启动界面</Text>
-            <View style={[styles.toggleRow, { borderColor: theme.border, backgroundColor: theme.screen }]}>
+            <Text style={[S.section, { color: theme.accent }]}>启动界面</Text>
+            <View style={[S.toggleRow, { borderColor: theme.border, backgroundColor: theme.screen }]}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.toggleTitle, { color: theme.ink }]}>打开 App 默认进入 Live</Text>
-                <Text style={[styles.toggleNote, { color: theme.faint }]}>开启后启动直接显示 Live 形象，仍可点「收起」回到聊天页</Text>
+                <Text style={[S.toggleTitle, { color: theme.ink }]}>打开 App 默认进入 Live</Text>
+                <Text style={[S.toggleNote, { color: theme.faint }]}>开启后启动直接显示 Live 形象，仍可点「收起」回到聊天页</Text>
               </View>
               <TouchableOpacity
                 onPress={toggleDefaultLive}
-                style={[styles.toggleBtn, { borderColor: theme.accent, backgroundColor: defaultLive ? theme.accentSoft : theme.surface }]}
+                style={[S.toggleBtn, { borderColor: theme.accent, backgroundColor: defaultLive ? theme.accentSoft : theme.surface }]}
                 accessibilityLabel="打开 App 默认进入 Live"
               >
-                <Text style={[styles.toggleBtnText, { color: defaultLive ? theme.accent : theme.muted }]}>{defaultLive ? '已开启' : '已关闭'}</Text>
+                <Text style={[S.toggleBtnText, { color: defaultLive ? theme.accent : theme.muted }]}>{defaultLive ? '已开启' : '已关闭'}</Text>
               </TouchableOpacity>
             </View>
-            <Text style={[styles.section, { color: theme.accent }]}>长期记忆（{x.memories.length} 条，存在本机）</Text>
-            <Text style={[styles.note, { color: theme.faint, marginTop: 0 }]}>
+            <Text style={[S.section, { color: theme.accent }]}>长期记忆（{x.memories.length} 条，存在本机）</Text>
+            <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
               每轮会从你说的话里抽取值得记住的事，也会解析路遥回复里的 [[记忆]] 行；只发给当前配置的模型。
             </Text>
             {x.memories.length === 0 ? (
-              <Text style={[styles.note, { color: theme.faint }]}>还没有记忆，多聊几轮就会有了。</Text>
+              <Text style={[S.note, { color: theme.faint }]}>还没有记忆，多聊几轮就会有了。</Text>
             ) : (
               x.memories.slice(-30).reverse().map((m) => (
-                <View key={m.id} style={[styles.memRow, { borderColor: theme.border }]}>
-                  <Text style={[styles.memText, { color: theme.ink }]} numberOfLines={2}>{m.text}</Text>
+                <View key={m.id} style={[S.memRow, { borderColor: theme.border }]}>
+                  <Text style={[S.memText, { color: theme.ink }]} numberOfLines={2}>{m.text}</Text>
                   <TouchableOpacity onPress={() => x.removeMemory(m.id)}>
-                    <Text style={[styles.memDel, { color: theme.faint }]}>删除</Text>
+                    <Text style={[S.memDel, { color: theme.faint }]}>删除</Text>
                   </TouchableOpacity>
                 </View>
               ))
             )}
-            <View style={styles.btnRow}>
+            <View style={S.btnRow}>
               <TouchableOpacity
                 onPress={x.clearMemories}
-                style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
+                style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
               >
-                <Text style={[styles.ghostText, { color: theme.danger }]}>清空记忆</Text>
+                <Text style={[S.ghostText, { color: theme.danger }]}>清空记忆</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={x.clearChat}
-                style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
+                style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
               >
-                <Text style={[styles.ghostText, { color: theme.accent }]}>清空聊天记录</Text>
+                <Text style={[S.ghostText, { color: theme.accent }]}>清空聊天记录</Text>
               </TouchableOpacity>
             </View>
 
-            <Text style={[styles.section, { color: theme.accent }]}>诊断日志（最近 {x.diag.length} 条）</Text>
-            <View style={[styles.diagBox, { backgroundColor: theme.screen, borderColor: theme.border }]}>
+            <Text style={[S.section, { color: theme.accent }]}>诊断日志（最近 {x.diag.length} 条）</Text>
+            <View style={[S.diagBox, { backgroundColor: theme.screen, borderColor: theme.border }]}>
               {x.diag.length === 0 ? (
-                <Text style={[styles.diagLine, { color: theme.faint }]}>暂无事件</Text>
+                <Text style={[S.diagLine, { color: theme.faint }]}>暂无事件</Text>
               ) : x.diag.slice(-25).map((line, i) => (
-                <Text selectable key={`${i}-${line}`} style={[styles.diagLine, { color: theme.muted }]}>{line}</Text>
+                <Text selectable key={`${i}-${line}`} style={[S.diagLine, { color: theme.muted }]}>{line}</Text>
               ))}
             </View>
             <TouchableOpacity
               onPress={x.clearDiag}
-              style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
+              style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
             >
-              <Text style={[styles.ghostText, { color: theme.muted }]}>清空日志</Text>
+              <Text style={[S.ghostText, { color: theme.muted }]}>清空日志</Text>
             </TouchableOpacity>
-            <Text style={[styles.section, { color: theme.accent }]}>应用内更新</Text>
+            <Text style={[S.section, { color: theme.accent }]}>显示适配</Text>
+            <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
+              {`当前：${display.shape === 'round' ? '圆形屏幕' : display.shape === 'square' ? '方形屏幕' : '手机竖屏'} · UI ${Math.round(display.sizeScale * 100)}% · 字体 ${Math.round(display.textScale * 100)}%`}
+            </Text>
+            <View style={S.btnRow}>
+              <TouchableOpacity
+                onPress={() => { setSetupStep('shape'); setShowSetup(true); }}
+                style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
+              >
+                <Text style={[S.ghostText, { color: theme.accent }]}>屏幕形状</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => { setSetupStep('tune'); setShowSetup(true); }}
+                style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
+              >
+                <Text style={[S.ghostText, { color: theme.accent }]}>UI 大小 / DPI</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={[S.section, { color: theme.accent }]}>关于与反馈</Text>
+            <View style={[S.memRow, { borderColor: theme.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[S.note, { color: theme.ink, marginTop: 0 }]}>开发者：山水</Text>
+                <Text style={[S.note, { color: theme.faint, marginTop: 2 }]}>AI·LuYao 独立开发与维护</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                void Linking.openURL('mqqapi://card/show_pslcard?src_type=internal&version=1&uin=762945348')
+                  .catch(() => x.flashNotice('更新反馈 QQ 群：762945348'));
+              }}
+              style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
+            >
+              <Text style={[S.ghostText, { color: theme.accent }]}>更新反馈群：QQ 762945348</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => void Linking.openURL('https://github.com/sanshuiiii1234/luyao-ai').catch(() => {})}
+              style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
+            >
+              <Text style={[S.ghostText, { color: theme.muted }]}>GitHub：sanshuiiii1234/luyao-ai</Text>
+            </TouchableOpacity>
+            <Text style={[S.section, { color: theme.accent }]}>应用内更新</Text>
             <TouchableOpacity
               onPress={() => { setUpdateTab('update'); setShowUpdate(true); }}
-              style={[styles.ghostBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft, marginTop: 2 }]}
+              style={[S.ghostBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft, marginTop: 2 }]}
             >
-              <Text style={[styles.ghostText, { color: theme.accent }]}>检查更新（GitHub 镜像下载）</Text>
+              <Text style={[S.ghostText, { color: theme.accent }]}>检查更新（GitHub 镜像下载）</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => { setUpdateTab('log'); setShowUpdate(true); }}
-              style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
+              style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
             >
-              <Text style={[styles.ghostText, { color: theme.muted }]}>查看更新日志</Text>
+              <Text style={[S.ghostText, { color: theme.muted }]}>查看更新日志</Text>
             </TouchableOpacity>
-            <Text style={[styles.note, { color: theme.faint }]}>安装包版本：v{APP_VERSION} · 不基于小智，模型与语音全部自配</Text>
+            <Text style={[S.note, { color: theme.faint }]}>安装包版本：v{APP_VERSION} · 不基于小智，模型与语音全部自配</Text>
               </>
             ) : null}
           </Sheet>
@@ -810,6 +864,14 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
       </KeyboardAvoidingView>
 
       <LiveSheet visible={showLive} theme={theme} x={x} showSettings={showLiveSettings} onOpenSettings={() => setShowLiveSettings(true)} onCloseSettings={() => setShowLiveSettings(false)} onClose={() => { setShowLiveSettings(false); setShowLive(false); }} />
+      <SetupWizard
+        visible={showSetup}
+        theme={theme}
+        prefs={display.prefs}
+        onUpdate={display.update}
+        onFinish={() => setShowSetup(false)}
+        initialStep={setupStep}
+      />
     </SafeAreaView>
   );
 }
@@ -817,9 +879,10 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
 function Field({ label, value, onChange, placeholder, theme, secure }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string; theme: Theme; secure?: boolean;
 }) {
+  const S = useScaledStyles(styles);
   return (
     <View style={{ marginTop: 10 }}>
-      <Text style={[styles.label, { color: theme.muted }]}>{label}</Text>
+      <Text style={[S.label, { color: theme.muted }]}>{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -828,28 +891,29 @@ function Field({ label, value, onChange, placeholder, theme, secure }: {
         secureTextEntry={secure}
         autoCapitalize="none"
         autoCorrect={false}
-        style={[styles.field, { backgroundColor: theme.screen, borderColor: theme.border, color: theme.ink }]}
+        style={[S.field, { backgroundColor: theme.screen, borderColor: theme.border, color: theme.ink }]}
       />
     </View>
   );
 }
 
 function SegBtn({ label, active, theme, onPress }: { label: string; active: boolean; theme: Theme; onPress: () => void }) {
+  const S = useScaledStyles(styles);
   return (
     <TouchableOpacity
       onPress={onPress}
       style={[
-        styles.segBtn,
+        S.segBtn,
         { borderColor: active ? theme.accent : theme.border, backgroundColor: active ? theme.accentSoft : theme.screen },
       ]}
     >
-      <Text style={[styles.segText, { color: active ? theme.accent : theme.muted }]}>{label}</Text>
+      <Text style={[S.segText, { color: active ? theme.accent : theme.muted }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, alignItems: 'center' },
   fill: { flex: 1, width: '100%' },
   device: { width: '100%', maxWidth: 480, flex: 1, overflow: 'hidden' },
   configTabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },

@@ -3,6 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import type { Message } from '../types';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   message: Message;
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function MessageBubble({ message, theme, animate }: Props) {
+  const S = useScaledStyles(styles);
   const [shown, setShown] = useState(animate ? '' : message.text);
   const idx = useRef(0);
 
@@ -32,26 +34,26 @@ export function MessageBubble({ message, theme, animate }: Props) {
   const isUser = message.role === 'user';
 
   return (
-    <View style={[styles.row, isUser ? styles.rowUser : styles.rowLuyao]}>
+    <View style={[S.row, isUser ? S.rowUser : S.rowLuyao]}>
       <View
         style={[
-          styles.bubble,
+          S.bubble,
           {
             backgroundColor: isUser ? theme.userBubble : theme.luyaoBubble,
             borderColor: isUser ? theme.userBubble : (message.resonance ? theme.accent : theme.border),
             borderWidth: !isUser && message.resonance ? 1.4 : 1,
           },
-          isUser ? styles.bubbleUser : styles.bubbleLuyao,
+          isUser ? S.bubbleUser : S.bubbleLuyao,
         ]}
       >
         {message.imageUri ? (
           <Image
             source={{ uri: message.imageUri }}
-            style={[styles.photo, { borderColor: theme.border }]}
+            style={[S.photo, { borderColor: theme.border }]}
             resizeMode="cover"
           />
         ) : null}
-        <Text style={[styles.text, { color: isUser ? theme.userInk : theme.ink }]}>{shown || (animate ? '…' : '')}</Text>
+        <Text style={[S.text, { color: isUser ? theme.userInk : theme.ink }]}>{shown || (animate ? '…' : '')}</Text>
       </View>
     </View>
   );
