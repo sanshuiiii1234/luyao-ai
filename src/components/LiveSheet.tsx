@@ -31,6 +31,8 @@ interface Props {
   showSettings: boolean;
   onOpenSettings: () => void;
   onCloseSettings: () => void;
+  /** 打开「看看」相机，让路遥看到眼前画面 */
+  onOpenCamera?: () => void;
   onClose: () => void;
 }
 
@@ -65,7 +67,7 @@ type Live2dStatus = 'idle' | 'loading' | 'ready' | 'error';
  * 舞台只留状态栏、话筒、收起和「设置」入口；导入 Live2D / 上传图片 / 恢复默认等个性化操作
  * 全部收进「设置」面板，让 Live2D 模型占满整个画面。
  */
-export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onCloseSettings, onClose }: Props) {
+export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onCloseSettings, onOpenCamera, onClose }: Props) {
   const S = useScaledStyles(styles);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [modelInfo, setModelInfo] = useState<Live2dInfo | null>(null);
@@ -303,13 +305,23 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
 
       <View style={[S.topBar, { paddingTop: 10 + TOP_INSET }]}>
         <View style={S.titleRow}>
-          <Text style={[S.title, { color: theme.ink }]}>Live · {aiName}</Text>
+          <Text numberOfLines={1} style={[S.title, { color: theme.ink }]}>Live · {aiName}</Text>
           <View style={[S.statePill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <View style={[S.stateDot, { backgroundColor: stateColor }]} />
             <Text style={[S.stateText, { color: theme.accent }]}>{stateLabel}</Text>
           </View>
         </View>
         <View style={S.topActions}>
+          {onOpenCamera ? (
+            <TouchableOpacity
+              onPress={onOpenCamera}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={[S.topBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
+              accessibilityLabel="让她看看眼前的画面"
+            >
+              <Text style={[S.topBtnText, { color: theme.accent }]}>看看</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             onPress={onOpenSettings}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
@@ -537,8 +549,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingBottom: 6,
     zIndex: 10,
   },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
+  titleRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { fontSize: 17, fontWeight: '700', letterSpacing: 0.3, flexShrink: 1 },
   statePill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     borderWidth: 1, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3,

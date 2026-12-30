@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '0.40.0';
+export const APP_VERSION = '0.40.1';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '0.40.1',
+    date: '2026-12-31',
+    title: 'AI·LuYao v0.40.1',
+    notes: [
+      '恢复「看看」入口：主界面顶栏与 Live 界面均可打开相机，支持单张发送与实时看见（按间隔取帧、仅变化时询问、可记住此刻）',
+      '视觉能力只对支持视觉的模型开放：新增 GLM-4V-Flash（免费·视觉）、Qwen2.5-VL 预设，配置页可手动开启视觉开关',
+      '应用内更新改为后台下载：前台服务保活，退出应用或锁屏后下载不中断；通知栏显示进度，完成后点击通知直接安装，重进更新页自动恢复进度与安装按钮',
+      '移除未被引用的旧版 useLuyao 主逻辑，保留 CameraSheet / observeFrame / callAgent 视觉链路',
+    ],
+  },
   {
     version: '0.40.0',
     date: '2026-12-31',

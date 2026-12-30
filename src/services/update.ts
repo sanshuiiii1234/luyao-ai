@@ -1,4 +1,4 @@
-import { DeviceEventEmitter, NativeModules, Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { APP_VERSION, DEFAULT_UPDATE_REPO, UPDATE_CHECK_INTERVAL_MS } from '../constants/update';
 
@@ -7,7 +7,9 @@ interface NativeUpdateModule {
   appVersionCode(): Promise<number>;
   checkUpdate(repo: string, includePrerelease: boolean): Promise<string>;
   fetchReleases(repo: string, limit: number): Promise<string>;
-  downloadApk(apkUrl: string, expectedSize: number, preferredLabel: string): Promise<string>;
+  /** 启动后台下载（前台服务 + 独立线程），立即返回；进度通过 getDownloadState 查询 */
+  startDownload(apkUrl: string, expectedSize: number, preferredLabel: string, version: string): Promise<boolean>;
+  getDownloadState(): Promise<DownloadState>;
   probeMirrors(apkUrl: string): Promise<string>;
   cancelDownload(): void;
   canInstallUnknownApps(): Promise<boolean>;
@@ -46,6 +48,20 @@ export interface MirrorSpeed {
   label: string;
   url: string;
   speedBps: number;
+}
+
+/** 后台下载状态（原生侧持久保存，退出应用后仍可恢复） */
+export interface DownloadState {
+  status: 'idle' | 'running' | 'done' | 'error';
+  percent: number;
+  bytes: number;
+  total: number;
+  speedBps: number;
+  label: string;
+  line: number;
+  filePath: string;
+  error: string;
+  version: string;
 }
 
 /** 测速候选镜像，返回按速度降序的线路列表 */
@@ -169,21 +185,23 @@ export async function fetchReleaseLogs(limit = 15, repoOverride?: string): Promi
   return Array.isArray(list) ? list : [];
 }
 
-/** 下载 APK；返回本地绝对路径，进度通过 onProgress 回调 */
-export async function downloadApk(
-  info: Pick<ReleaseInfo, 'apkUrl' | 'apkSize'>,
-  onProgress?: (p: DownloadProgress) => void,
+/** 启动后台下载：原生前台服务继续下载，退出应用/锁屏也不中断；返回后自行轮询 getDownloadState */
+export async function startBackgroundDownload(
+  info: Pick<ReleaseInfo, 'apkUrl' | 'apkSize' | 'version'>,
   preferredLabel: string = '',
-): Promise<string> {
+): Promise<boolean> {
   if (!native) throw new Error('当前平台不支持应用内下载');
   if (!info.apkUrl) throw new Error('该版本未附带 APK 安装包');
-  const sub = onProgress
-    ? DeviceEventEmitter.addListener(UPDATE_PROGRESS_EVENT, (p: DownloadProgress) => onProgress(p))
-    : null;
+  return await native.startDownload(info.apkUrl, info.apkSize || 0, preferredLabel || '', info.version || '');
+}
+
+/** 查询后台下载状态：重新进入更新页时恢复进度或「立即安装」 */
+export async function getDownloadState(): Promise<DownloadState | null> {
+  if (!native) return null;
   try {
-    return await native.downloadApk(info.apkUrl, info.apkSize || 0, preferredLabel || '');
-  } finally {
-    sub?.remove();
+    return await native.getDownloadState();
+  } catch {
+    return null;
   }
 }
 

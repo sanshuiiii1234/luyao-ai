@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, SafeAreaView, ScrollView, StatusBar as RNStatusBar, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, SafeAreaView, ScrollView, StatusBar as RNStatusBar, StyleSheet, Switch, TextInput, TouchableOpacity, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import type { ScrollViewInstance, TextInputInstance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -15,6 +15,7 @@ import { MessageBubble } from './MessageBubble';
 import { PersonaSheet } from './PersonaSheet';
 import { TOP_INSET } from '../constants/insets';
 import { LiveSheet } from './LiveSheet';
+import { CameraSheet } from './CameraSheet';
 import { TalkButton } from './TalkButton';
 import { Sheet } from './Sheet';
 import { UpdateSheet } from './UpdateSheet';
@@ -50,6 +51,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
   const [showPersona, setShowPersona] = useState(false);
   const [showLive, setShowLive] = useState(false);
   const [showLiveSettings, setShowLiveSettings] = useState(false);
+  const [showCamera, setShowCamera] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
   const [updateTab, setUpdateTab] = useState<'update' | 'log'>('update');
   const [notice, setNotice] = useState<NoticeItem | null>(null);
@@ -189,6 +191,10 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
   // 系统返回键 / 侧滑返回手势：优先关闭已打开的面板，没有面板时才退出
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showCamera) {
+        setShowCamera(false);
+        return true;
+      }
       if (showUpdate) {
         setShowUpdate(false);
         return true;
@@ -213,7 +219,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
       return false;
     });
     return () => sub.remove();
-  }, [showLive, showLiveSettings, showPersona, showConfig, showUpdate, onBack]);
+  }, [showCamera, showLive, showLiveSettings, showPersona, showConfig, showUpdate, onBack]);
 
   const toggleInputMode = () => {
     const next = inputMode === 'voice' ? 'text' : 'voice';
@@ -227,7 +233,9 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
   };
 
   const activePreset = LLM_PRESETS.find(
-    (p) => !!p.baseUrl && x.agentCfg.baseUrl.trim().replace(/\/+$/, '') === p.baseUrl.replace(/\/+$/, ''),
+    (p) => !!p.baseUrl
+      && x.agentCfg.baseUrl.trim().replace(/\/+$/, '') === p.baseUrl.replace(/\/+$/, '')
+      && (!p.model || x.agentCfg.model.trim() === p.model),
   );
 
   const activeAsrPreset = ASR_PRESETS.find(
@@ -288,6 +296,13 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                   accessibilityLabel="打开 Live 路遥"
                 >
                   <Text style={[S.badgeText, { color: theme.headerInk }]}>Live</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => { Keyboard.dismiss(); setShowCamera(true); }}
+                  style={[S.badge, S.headerLiveBtn, { backgroundColor: theme.headerSoft }]}
+                  accessibilityLabel="让她看看"
+                >
+                  <Text style={[S.badgeText, { color: theme.headerInk }]}>看看</Text>
                 </TouchableOpacity>
               </View>
               <View style={[S.led, { backgroundColor: ledColor, borderColor: theme.headerSoft }]} />
@@ -479,7 +494,9 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             </Text>
             <View style={S.presetRow}>
               {LLM_PRESETS.map((p) => {
-                const active = p.baseUrl ? x.agentCfg.baseUrl.trim() === p.baseUrl : false;
+                const active = !!p.baseUrl
+                  && x.agentCfg.baseUrl.trim().replace(/\/+$/, '') === p.baseUrl.replace(/\/+$/, '')
+                  && (!p.model || x.agentCfg.model.trim() === p.model);
                 return (
                   <TouchableOpacity
                     key={p.id}
@@ -522,6 +539,20 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
               onChange={x.setAgentApiKey}
               placeholder="粘贴你申请的 Key"
             />
+            <View style={[S.toggleRow, { borderColor: theme.border, backgroundColor: theme.screen }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[S.toggleTitle, { color: theme.ink }]}>模型支持视觉</Text>
+                <Text style={[S.toggleNote, { color: theme.faint }]}>
+                  {`用于「看看」与实时看见；按模型名自动识别：${x.autoVision ? '支持' : '不支持'}，可手动开关`}
+                </Text>
+              </View>
+              <Switch
+                value={x.agentCfg.vision ?? x.autoVision}
+                onValueChange={(v) => x.setAgentCfg((c) => ({ ...c, vision: v }))}
+                trackColor={{ true: theme.accent, false: theme.border }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
             <View style={S.btnRow}>
               <TouchableOpacity
                 onPress={() => { void x.runTest(); }}
@@ -861,7 +892,30 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
         </View>
       </KeyboardAvoidingView>
 
-      <LiveSheet visible={showLive} theme={theme} x={x} showSettings={showLiveSettings} onOpenSettings={() => setShowLiveSettings(true)} onCloseSettings={() => setShowLiveSettings(false)} onClose={() => { setShowLiveSettings(false); setShowLive(false); }} />
+      <LiveSheet
+        visible={showLive}
+        theme={theme}
+        x={x}
+        showSettings={showLiveSettings}
+        onOpenSettings={() => setShowLiveSettings(true)}
+        onCloseSettings={() => setShowLiveSettings(false)}
+        onOpenCamera={() => setShowCamera(true)}
+        onClose={() => { setShowLiveSettings(false); setShowLive(false); }}
+      />
+      <Sheet visible={showCamera} title="让她看看" theme={theme} modal onClose={() => setShowCamera(false)}>
+        <CameraSheet
+          theme={theme}
+          liveAvailable={x.visionSupported}
+          observe={x.observeLive}
+          onRemember={(text) => x.addMemory(text)}
+          onCapture={(image) => {
+            setShowCamera(false);
+            void x.sendImage(image);
+          }}
+          onCancel={() => setShowCamera(false)}
+          onError={(message) => x.flashNotice(message)}
+        />
+      </Sheet>
       <SetupWizard
         visible={showSetup}
         theme={theme}

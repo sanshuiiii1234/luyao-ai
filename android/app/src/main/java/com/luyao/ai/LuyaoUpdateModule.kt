@@ -1,11 +1,16 @@
 package com.luyao.ai
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -83,9 +88,6 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
   @Volatile
   private var dynamicNodesLoaded = false
   private val dynamicDomains = CopyOnWriteArrayList<String>()
-
-  private val cancelled = AtomicBoolean(false)
-  private val activeConnections = CopyOnWriteArrayList<HttpURLConnection>()
 
   override fun getName(): String = "LuyaoUpdate"
 
@@ -294,7 +296,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
         } catch (e: Exception) {
           return@Thread
         }
-        activeConnections.add(conn)
+        UpdateRuntime.activeConnections.add(conn)
         val t0 = System.currentTimeMillis()
         try {
           if (conn.responseCode != 206) return@Thread
@@ -304,7 +306,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
           var bytes = 0L
           val buf = ByteArray(32 * 1024)
           conn.inputStream.use { input ->
-            while (bytes < PROBE_BYTES && !cancelled.get()) {
+            while (bytes < PROBE_BYTES && !UpdateRuntime.cancelled.get()) {
               val n = input.read(buf, 0, minOf(buf.size, (PROBE_BYTES - bytes).toInt()))
               if (n < 0) break
               bytes += n
@@ -318,7 +320,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
         } catch (e: Exception) {
           Log.d(TAG, "probe ${m.label} failed: ${e.message}")
         } finally {
-          activeConnections.remove(conn)
+          UpdateRuntime.activeConnections.remove(conn)
           conn.disconnect()
         }
       }, "luyao-probe-${m.label.take(12)}").also { it.start() }
@@ -327,16 +329,71 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     return results.sortedByDescending { it.speedBps }
   }
 
-  /** 下载 APK 到应用缓存目录；完成时 resolve 本地绝对路径，进度走 EVENT_PROGRESS 事件。
-   * preferredLabel 非空时优先使用指定线路（其余仍可并行分担分段）。 */
+  /** 启动后台下载：前台服务保活 + 独立线程执行，立即返回；进度与结果通过 getDownloadState 查询。 */
   @ReactMethod
-  fun downloadApk(apkUrl: String, expectedSize: Double, preferredLabel: String, promise: Promise) {
+  fun startDownload(apkUrl: String, expectedSize: Double, preferredLabel: String, version: String, promise: Promise) {
     if (!apkUrl.startsWith("https://")) {
       promise.reject("BAD_URL", "下载地址无效")
       return
     }
-    cancelled.set(false)
-    activeConnections.clear()
+    if (UpdateRuntime.status == UpdateRuntime.STATUS_RUNNING) {
+      // 已有任务在进行：复用，不重复启动
+      promise.resolve(UpdateRuntime.apkUrl == apkUrl)
+      return
+    }
+    requestNotificationPermission()
+    UpdateRuntime.resetForStart(apkUrl, version)
+    val svc = Intent(ctx, LuyaoUpdateService::class.java).setAction(LuyaoUpdateService.ACTION_START)
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(svc) else ctx.startService(svc)
+    } catch (e: Exception) {
+      Log.w(TAG, "start update service failed", e)
+    }
+    Thread({ runDownload(apkUrl, expectedSize, preferredLabel) }, "luyao-update-download").start()
+    promise.resolve(true)
+  }
+
+  private fun requestNotificationPermission() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    try {
+      val activity = ctx.currentActivity ?: return
+      if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4301)
+      }
+    } catch (_: Exception) {
+      // 没有前台 Activity 时忽略，前台服务仍可继续下载
+    }
+  }
+
+  /** 查询后台下载状态：退出应用后重新进入更新页时用于恢复进度或「立即安装」 */
+  @ReactMethod
+  fun getDownloadState(promise: Promise) {
+    try {
+      promise.resolve(UpdateRuntime.snapshot())
+    } catch (e: Exception) {
+      promise.reject("STATE_FAILED", e)
+    }
+  }
+
+  private fun markDone(file: File) {
+    UpdateRuntime.filePath = file.absolutePath
+    UpdateRuntime.percent = 100
+    UpdateRuntime.bytes = file.length()
+    if (UpdateRuntime.total <= 0) UpdateRuntime.total = file.length()
+    UpdateRuntime.speedBps = 0
+    UpdateRuntime.status = UpdateRuntime.STATUS_DONE
+  }
+
+  private fun markError(message: String) {
+    if (UpdateRuntime.cancelled.get()) {
+      UpdateRuntime.status = UpdateRuntime.STATUS_IDLE
+    } else {
+      UpdateRuntime.error = message
+      UpdateRuntime.status = UpdateRuntime.STATUS_ERROR
+    }
+  }
+
+  private fun runDownload(apkUrl: String, expectedSize: Double, preferredLabel: String) {
     val dir = File(ctx.cacheDir, "luyao-update")
     if (!dir.exists()) dir.mkdirs()
     val partFile = File(dir, "luyao-update.apk.part")
@@ -368,25 +425,25 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
           partFile.copyTo(finalFile, overwrite = true)
           partFile.delete()
         }
-        promise.resolve(finalFile.absolutePath)
+        markDone(finalFile)
         return
       } catch (e: Exception) {
-        if (cancelled.get()) {
+        if (UpdateRuntime.cancelled.get()) {
           partFile.delete()
-          promise.reject("CANCELLED", "已取消下载")
+          markError("已取消下载")
           return
         }
         Log.w(TAG, "multi-line download failed, fallback to single mirror", e)
         emitProgress(0, 0, size, 0, "切换线路…", 0)
       } finally {
-        activeConnections.clear()
+        UpdateRuntime.activeConnections.clear()
       }
     }
 
     // 兜底：测速全部失败时按原始顺序逐条尝试
     var lastError: Exception? = null
     for (m in ordered) {
-      if (cancelled.get()) break
+      if (UpdateRuntime.cancelled.get()) break
       try {
         if (partFile.exists()) partFile.delete()
         val probe = probe(m.url, m.label, size)
@@ -406,29 +463,35 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
           partFile.copyTo(finalFile, overwrite = true)
           partFile.delete()
         }
-        promise.resolve(finalFile.absolutePath)
+        markDone(finalFile)
         return
       } catch (e: Exception) {
-        if (cancelled.get()) {
-          promise.reject("CANCELLED", "已取消下载")
+        if (UpdateRuntime.cancelled.get()) {
+          markError("已取消下载")
           return
         }
         lastError = e
         Log.w(TAG, "download via ${m.label} failed", e)
         emitProgress(0, 0, size, 0, "切换线路…", 0)
       } finally {
-        activeConnections.clear()
+        UpdateRuntime.activeConnections.clear()
       }
     }
     partFile.delete()
-    promise.reject("DOWNLOAD_FAILED", lastError?.message ?: "全部镜像下载失败，请稍后重试")
+    markError(lastError?.message ?: "全部镜像下载失败，请稍后重试")
   }
 
   @ReactMethod
   fun cancelDownload() {
-    cancelled.set(true)
-    activeConnections.forEach { runCatching { it.disconnect() } }
-    activeConnections.clear()
+    UpdateRuntime.cancel()
+    try {
+      val nm = NotificationManagerCompat.from(ctx)
+      nm.cancel(LuyaoUpdateService.NOTIF_ID)
+      nm.cancel(LuyaoUpdateService.DONE_NOTIF_ID)
+    } catch (_: Exception) {
+      // 忽略通知取消失败
+    }
+    runCatching { ctx.stopService(Intent(ctx, LuyaoUpdateService::class.java)) }
   }
 
   @ReactMethod
@@ -485,7 +548,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
   private fun probe(url: String, label: String, expectedSize: Long): Probe {
     var fallbackTotal = expectedSize
     val conn = open(url, "bytes=0-0", 6_000, 10_000)
-    activeConnections.add(conn)
+    UpdateRuntime.activeConnections.add(conn)
     try {
       when (conn.responseCode) {
         206 -> {
@@ -503,7 +566,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
         else -> throw IOException("HTTP ${conn.responseCode}")
       }
     } finally {
-      activeConnections.remove(conn)
+      UpdateRuntime.activeConnections.remove(conn)
       conn.disconnect()
     }
   }
@@ -524,7 +587,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
         val attempts = minOf(lines.size, 3)
         var ok = false
         for (attempt in 0 until attempts) {
-          if (cancelled.get()) break
+          if (UpdateRuntime.cancelled.get()) break
           val line = lines[(index + attempt) % lines.size]
           partDone.set(index, 0L)
           val conn = try {
@@ -533,14 +596,14 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
             errors.add(e)
             continue
           }
-          activeConnections.add(conn)
+          UpdateRuntime.activeConnections.add(conn)
           try {
             if (conn.responseCode != 206) throw IOException("分段 $index 线路 ${line.label} 返回 HTTP ${conn.responseCode}")
             RandomAccessFile(target, "rw").use { raf ->
               raf.seek(start)
               conn.inputStream.use { input ->
                 val buf = ByteArray(BUFFER_SIZE)
-                while (!cancelled.get()) {
+                while (!UpdateRuntime.cancelled.get()) {
                   val n = input.read(buf)
                   if (n < 0) break
                   raf.write(buf, 0, n)
@@ -548,24 +611,24 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
                 }
               }
             }
-            if (cancelled.get()) throw IOException("cancelled")
+            if (UpdateRuntime.cancelled.get()) throw IOException("UpdateRuntime.cancelled")
             ok = true
             break
           } catch (e: Exception) {
             errors.add(e)
             Log.w(TAG, "segment $index via ${line.label} failed (attempt $attempt)", e)
           } finally {
-            activeConnections.remove(conn)
+            UpdateRuntime.activeConnections.remove(conn)
             conn.disconnect()
           }
         }
-        if (!ok && !cancelled.get()) errors.add(IOException("分段 $index 下载失败"))
+        if (!ok && !UpdateRuntime.cancelled.get()) errors.add(IOException("分段 $index 下载失败"))
       }, "luyao-ml-$index").also { it.start() }
     }
     val reporter = Thread({
       var lastAt = System.currentTimeMillis()
       var lastBytes = 0L
-      while (!cancelled.get() && threads.any { it.isAlive }) {
+      while (!UpdateRuntime.cancelled.get() && threads.any { it.isAlive }) {
         Thread.sleep(250)
         val now = System.currentTimeMillis()
         var cur = 0L
@@ -585,7 +648,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     }, "luyao-ml-progress").also { it.start() }
     threads.forEach { it.join() }
     reporter.join(1_000)
-    if (cancelled.get()) throw IOException("cancelled")
+    if (UpdateRuntime.cancelled.get()) throw IOException("UpdateRuntime.cancelled")
     if (errors.isNotEmpty()) throw errors.first()
     if (target.length() != total) throw IOException("下载长度不匹配（${target.length()} / $total）")
   }
@@ -604,14 +667,14 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
       Thread({
         try {
           val conn = open(p.url, "bytes=$start-$end")
-          activeConnections.add(conn)
+          UpdateRuntime.activeConnections.add(conn)
           try {
             if (conn.responseCode != 206) throw IOException("分段 $index 返回 HTTP ${conn.responseCode}")
             RandomAccessFile(target, "rw").use { raf ->
               raf.seek(start)
               conn.inputStream.use { input ->
                 val buf = ByteArray(BUFFER_SIZE)
-                while (!cancelled.get()) {
+                while (!UpdateRuntime.cancelled.get()) {
                   val n = input.read(buf)
                   if (n < 0) break
                   raf.write(buf, 0, n)
@@ -619,9 +682,9 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
                 }
               }
             }
-            if (cancelled.get()) throw IOException("cancelled")
+            if (UpdateRuntime.cancelled.get()) throw IOException("UpdateRuntime.cancelled")
           } finally {
-            activeConnections.remove(conn)
+            UpdateRuntime.activeConnections.remove(conn)
             conn.disconnect()
           }
         } catch (e: Exception) {
@@ -632,7 +695,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     val reporter = Thread({
       var lastAt = System.currentTimeMillis()
       var lastBytes = 0L
-      while (!cancelled.get() && threads.any { it.isAlive }) {
+      while (!UpdateRuntime.cancelled.get() && threads.any { it.isAlive }) {
         Thread.sleep(250)
         val now = System.currentTimeMillis()
         val cur = downloaded.get()
@@ -651,7 +714,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     }, "luyao-dl-progress").also { it.start() }
     threads.forEach { it.join() }
     reporter.join(1_000)
-    if (cancelled.get()) throw IOException("cancelled")
+    if (UpdateRuntime.cancelled.get()) throw IOException("UpdateRuntime.cancelled")
     if (errors.isNotEmpty()) throw errors.first()
     if (expectedSize > 0 && target.length() != expectedSize) {
       throw IOException("分段下载长度不匹配（${target.length()} / $expectedSize）")
@@ -661,7 +724,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
 
   private fun downloadSingle(p: Probe, target: File, expectedSize: Long) {
     val conn = open(p.url, null)
-    activeConnections.add(conn)
+    UpdateRuntime.activeConnections.add(conn)
     val startAt = System.currentTimeMillis()
     var lastReportAt = startAt
     var lastBytes = 0L
@@ -673,7 +736,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
         conn.inputStream.use { input ->
           val buf = ByteArray(BUFFER_SIZE)
           var count = 0L
-          while (!cancelled.get()) {
+          while (!UpdateRuntime.cancelled.get()) {
             val n = input.read(buf)
             if (n < 0) break
             out.write(buf, 0, n)
@@ -695,9 +758,9 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
           }
         }
       }
-      if (cancelled.get()) throw IOException("cancelled")
+      if (UpdateRuntime.cancelled.get()) throw IOException("UpdateRuntime.cancelled")
     } finally {
-      activeConnections.remove(conn)
+      UpdateRuntime.activeConnections.remove(conn)
       conn.disconnect()
     }
   }
@@ -779,6 +842,12 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     label: String,
     line: Int,
   ) {
+    UpdateRuntime.percent = percent
+    UpdateRuntime.bytes = bytes
+    UpdateRuntime.total = total
+    UpdateRuntime.speedBps = speedBps
+    UpdateRuntime.label = label
+    UpdateRuntime.line = line
     try {
       val map = Arguments.createMap().apply {
         putInt("percent", percent)

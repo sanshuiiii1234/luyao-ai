@@ -5,9 +5,9 @@ import { Sheet } from './Sheet';
 import type { Theme } from '../constants/theme';
 import { BUILTIN_RELEASE_NOTES, APP_VERSION } from '../constants/update';
 import {
-  cancelDownload, checkUpdate, compareVersions, downloadApk, fetchReleaseLogs,
-  formatBytes, formatSpeed, installApk, isUpdateSupported, probeMirrors,
-  openInstallSettings,
+  cancelDownload, checkUpdate, compareVersions, fetchReleaseLogs,
+  formatBytes, formatSpeed, getDownloadState, installApk, isUpdateSupported, probeMirrors,
+  openInstallSettings, startBackgroundDownload,
   type DownloadProgress, type MirrorSpeed, type ReleaseInfo,
 } from '../services/update';
 import { useScaledStyles } from '../constants/display';
@@ -37,6 +37,7 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
+  const [downloadedVersion, setDownloadedVersion] = useState('');
   const [installing, setInstalling] = useState(false);
   const [mirrors, setMirrors] = useState<MirrorSpeed[]>([]);
   const [probing, setProbing] = useState(false);
@@ -64,8 +65,6 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
     setError('');
     setMessage('');
     setLatest(null);
-    setDownloadedPath(null);
-    setProgress(null);
     try {
       const info = await checkUpdate(prerelease);
       if (info) {
@@ -85,19 +84,68 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
   const doDownload = async (info: ReleaseInfo) => {
     setDownloading(true);
     setDownloadedPath(null);
+    setDownloadedVersion(info.version || '');
     setProgress(null);
     setError('');
     try {
-      const path = await downloadApk(info, setProgress, preferredMirror);
-      setDownloadedPath(path);
-      setProgress({ percent: 100, bytes: info.apkSize, total: info.apkSize, speedBps: 0, label: '完成', line: 0 });
-      onNotice?.('安装包已下载，点击「立即安装」完成更新');
+      await startBackgroundDownload(info, preferredMirror);
     } catch (e) {
-      setError(errorText(e));
-    } finally {
       setDownloading(false);
+      setError(errorText(e));
     }
   };
+
+  // 后台下载进行中：轮询原生前台服务的下载状态（退出应用/锁屏后原生继续下载）
+  useEffect(() => {
+    if (!downloading) return;
+    let alive = true;
+    const tick = async () => {
+      const st = await getDownloadState();
+      if (!alive || !st) return;
+      setProgress({
+        percent: st.percent, bytes: st.bytes, total: st.total,
+        speedBps: st.speedBps, label: st.label, line: st.line,
+      });
+      if (st.status === 'done' && st.filePath) {
+        alive = false;
+        setDownloadedPath(st.filePath);
+        if (st.version) setDownloadedVersion(st.version);
+        setDownloading(false);
+        onNotice?.('安装包已在后台下载完成，点击「立即安装」完成更新');
+      } else if (st.status === 'error') {
+        alive = false;
+        setDownloading(false);
+        setError(st.error || '下载失败，请稍后重试');
+      } else if (st.status === 'idle') {
+        alive = false;
+        setDownloading(false);
+      }
+    };
+    void tick();
+    const timer = setInterval(() => { void tick(); }, 500);
+    return () => { alive = false; clearInterval(timer); };
+  }, [downloading, onNotice]);
+
+  // 重新打开更新页：恢复后台下载进度或已下载完成状态
+  useEffect(() => {
+    if (!visible || !isUpdateSupported()) return;
+    let alive = true;
+    getDownloadState().then((st) => {
+      if (!alive || !st) return;
+      if (st.status === 'running') {
+        if (st.version) setDownloadedVersion((v) => v || st.version || '');
+        setProgress({
+          percent: st.percent, bytes: st.bytes, total: st.total,
+          speedBps: st.speedBps, label: st.label, line: st.line,
+        });
+        setDownloading(true);
+      } else if (st.status === 'done' && st.filePath) {
+        setDownloadedPath(st.filePath);
+        if (st.version) setDownloadedVersion(st.version);
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [visible]);
 
   const doProbe = async (apkUrl: string) => {
     setProbing(true);
@@ -311,39 +359,56 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
                 ) : null}
                 <Text style={[S.note, { color: theme.faint }]}>加速节点部分由 MirrorHub 提供。</Text>
               </View>
-              {progress && downloading ? (
-                <View style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
-                  <View style={S.rowBetween}>
-                    <Text style={[S.progressTitle, { color: theme.ink }]}>下载安装包</Text>
-                    <Text style={[S.progressTitle, { color: theme.accent }]}>{progress.percent}%</Text>
-                  </View>
-                  <View style={[S.progressTrack, { backgroundColor: theme.border }]}>
-                    <View style={[S.progressFill, { backgroundColor: theme.accent, width: `${progress.percent}%` }]} />
-                  </View>
-                  <Text style={[S.meta, { color: theme.faint }]}>
-                    {formatBytes(progress.bytes)} / {formatBytes(progress.total)} · {formatSpeed(progress.speedBps)}
-                    {progress.label ? ` · ${progress.label}` : ''}
-                    {progress.line > 1 ? `（${progress.line} 路并行）` : ''}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => { cancelDownload(); setDownloading(false); setError('已取消下载'); }}
-                    style={[S.ghostBtn, { borderColor: theme.border, marginTop: 10 }]}
-                  >
-                    <Text style={[S.ghostText, { color: theme.muted }]}>取消下载</Text>
-                  </TouchableOpacity>
-                </View>
+            </View>
+          ) : null}
+
+          {downloading ? (
+            <View style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border, marginTop: 10 }]}>
+              <View style={S.rowBetween}>
+                <Text style={[S.progressTitle, { color: theme.ink }]}>
+                  {downloadedVersion ? `正在下载 v${downloadedVersion}` : '下载安装包'}
+                </Text>
+                <Text style={[S.progressTitle, { color: theme.accent }]}>{progress?.percent ?? 0}%</Text>
+              </View>
+              <View style={[S.progressTrack, { backgroundColor: theme.border }]}>
+                <View style={[S.progressFill, { backgroundColor: theme.accent, width: `${progress?.percent ?? 0}%` }]} />
+              </View>
+              {progress ? (
+                <Text style={[S.meta, { color: theme.faint }]}>
+                  {formatBytes(progress.bytes)} / {formatBytes(progress.total)} · {formatSpeed(progress.speedBps)}
+                  {progress.label ? ` · ${progress.label}` : ''}
+                  {progress.line > 1 ? `（${progress.line} 路并行）` : ''}
+                </Text>
               ) : null}
-              {downloadedPath ? (
-                <TouchableOpacity
-                  onPress={() => void doInstall(downloadedPath)}
-                  disabled={installing}
-                  style={[S.btn, { backgroundColor: theme.accent, opacity: installing ? 0.6 : 1 }]}
-                >
-                  <Text style={[S.btnText, { color: theme.onAccent }]}>
-                    {installing ? '正在拉起安装…' : '立即安装'}
-                  </Text>
-                </TouchableOpacity>
+              <Text style={[S.note, { color: theme.faint }]}>
+                后台下载中：可以退出应用或锁屏，通知栏会显示进度；完成后点击通知即可直接安装。
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  cancelDownload();
+                  setDownloading(false);
+                  setError('已取消下载');
+                }}
+                style={[S.ghostBtn, { borderColor: theme.border, marginTop: 4 }]}
+              >
+                <Text style={[S.ghostText, { color: theme.muted }]}>取消下载</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {downloadedPath && !downloading ? (
+            <View style={{ marginTop: 10 }}>
+              {downloadedVersion ? (
+                <Text style={[S.message, { color: theme.accent }]}>v{downloadedVersion} 已下载完成</Text>
               ) : null}
+              <TouchableOpacity
+                onPress={() => void doInstall(downloadedPath)}
+                disabled={installing}
+                style={[S.btn, { backgroundColor: theme.accent, opacity: installing ? 0.6 : 1 }]}
+              >
+                <Text style={[S.btnText, { color: theme.onAccent }]}>
+                  {installing ? '正在拉起安装…' : '立即安装'}
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : null}
         </View>

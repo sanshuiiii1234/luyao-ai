@@ -4,14 +4,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
 import type { AudioStreamBuffer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
-import type { AgentConfig, AppOptions, MemoryItem, Message, PersonaFields, VoiceConfig } from '../types';
+import type { AgentConfig, AppOptions, MemoryItem, Message, PersonaFields, VisionInput, VoiceConfig } from '../types';
 import {
   buildSystemPrompt, DEFAULT_AGENT_CONFIG, DEFAULT_OPTIONS, DEFAULT_PERSONA, DEFAULT_SYSTEM_PROMPT,
   DEFAULT_VOICE_CONFIG, RESONANCE_KEYWORDS,
 } from '../constants/persona';
 import { EMPTY_API_KEY_STORE, slotOf, storage, type ApiKeyStore } from '../services/storage';
 import { createMemory, extractFromUser, makeId, parseMemoryTags } from '../services/memory';
-import { callAgent, refinePersona, testAgent } from '../services/agent';
+import { callAgent, isVisionModel, observeFrame, refinePersona, testAgent } from '../services/agent';
 import {
   checkSystemSpeech, describeLocalTts, describeSystemTts, isLocalAsrAvailable, isSystemSpeechAvailable, prepareLocalAsr, prepareLocalTts, speakReply,
   startSystemVoiceInput, stopSpeaking, systemTtsTag, transcribeAudio, transcribeLocal, warmUpSpeech, type SystemVoiceSession,
@@ -47,8 +47,18 @@ export const LLM_PRESETS: LlmPreset[] = [
     keyUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys', keyLabel: '智谱开放平台',
   },
   {
+    id: 'zhipu-vision', name: '智谱 GLM-4V-Flash（免费·视觉）',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash',
+    keyUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys', keyLabel: '智谱开放平台',
+  },
+  {
     id: 'silicon', name: '硅基流动（免费模型）',
     baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct',
+    keyUrl: 'https://cloud.siliconflow.cn/account/ak', keyLabel: '硅基流动控制台',
+  },
+  {
+    id: 'silicon-vision', name: '硅基 Qwen2.5-VL（视觉）',
+    baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-7B-Instruct',
     keyUrl: 'https://cloud.siliconflow.cn/account/ak', keyLabel: '硅基流动控制台',
   },
   {
@@ -814,13 +824,75 @@ export function useRelay() {
     : !apiReady ? '还没配置大模型：点右上角「配置」填一个免费 Key'
     : '按住下方按钮说话，松手发送';
 
+  /** 模型名自动判断是否支持视觉；用户可在配置里手动覆盖 */
+  const autoVision = isVisionModel(agentCfg.model, agentCfg.protocol);
+  const visionSupported = apiReady && (agentCfg.vision ?? autoVision);
+
+  /** 单帧「看看」：把拍下的一张照片连同文字一起发给视觉模型 */
+  const sendImage = useCallback(async (image: VisionInput, prompt?: string) => {
+    if (!apiReady) {
+      flashNotice('还没配置大模型：请先点右上角「配置」接入模型。');
+      return;
+    }
+    if (!visionSupported) {
+      flashNotice('当前模型未识别为视觉模型：请到「配置」里换成支持视觉的模型（如 glm-4v-flash），或手动打开视觉开关。');
+      return;
+    }
+    if (busyRef.current) {
+      flashNotice('路遥还在回复，稍等一下。');
+      return;
+    }
+    busyRef.current = true;
+    if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+    stopSpeaking();
+    const text = (prompt ?? '').trim() || '看看这个';
+    const history = messagesRef.current;
+    appendMessage({ id: makeId(), role: 'user', text: `（照片）${text}`, at: Date.now() });
+    setPhase('thinking');
+    try {
+      const result = await callAgent({
+        userText: text,
+        history,
+        memories: memoriesRef.current,
+        config: agentRef.current,
+        options: optionsRef.current,
+        imageBase64: image.base64,
+        imageMimeType: image.mimeType,
+      });
+      const { cleanText, extracted } = parseMemoryTags(result.text);
+      if (extracted.length > 0) addMemories(extracted, 'auto');
+      const reply = cleanText || result.text;
+      logDiag(`看图回复（${reply.length}字）`);
+      finishReply(reply);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '看图失败，请检查模型配置。';
+      logDiag(`看图失败：${msg}`);
+      flashNotice(msg);
+      setPhase('idle');
+    } finally {
+      busyRef.current = false;
+    }
+  }, [apiReady, visionSupported, appendMessage, addMemories, finishReply, flashNotice, logDiag]);
+
+  /** 实时看见：给一帧画面，返回一句极短观察（与上一帧相同则返回空串） */
+  const observeLive = useCallback(async (image: VisionInput, previous: string): Promise<string> => {
+    if (!apiReady) throw new Error('实时看见需要先配置支持视觉的大模型。');
+    if (!visionSupported) throw new Error('当前模型未识别为视觉模型，请在「配置」里换成支持视觉的模型。');
+    return observeFrame({
+      config: agentRef.current,
+      imageBase64: image.base64,
+      imageMimeType: image.mimeType,
+      previous,
+    });
+  }, [apiReady, visionSupported]);
+
   return {
     hydrated, agentCfg, setAgentCfg, setAgentApiKey, voiceCfg, setVoiceCfg, setAsrApiKey, options, setOptions,
     memories, messages, phase, interim, notice, diag, testing, testResult,
     voiceTesting, voiceTestResult, asrCheckResult,
     personaBusy, personaMsg,
-    apiReady, canVoice, statusText,
-    startRecording, finishRecording, sendText,
+    apiReady, canVoice, statusText, visionSupported, autoVision,
+    startRecording, finishRecording, sendText, sendImage, observeLive,
     clearChat, clearMemories, addMemory, removeMemory, applyPreset, applyAsrPreset, runTest, clearDiag,
     runVoiceTest, stopVoiceTest, runAsrCheck,
     updatePersona, resetPersona, clearPersonaMsg, runPersonaFill,

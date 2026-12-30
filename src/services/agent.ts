@@ -1,6 +1,26 @@
 import type { AgentConfig, AppOptions, MemoryItem, Message, PersonaFields } from '../types';
 import { formatMemoryBlock, retrieveMemories } from './memory';
 
+/** 常见支持视觉（图片输入）的模型名关键词；仅用于「看看 / 实时看见」的自动开放判断 */
+const VISION_MODEL_HINTS = [
+  'glm-4v', 'glm-4.1v', 'glm-4.5v', 'glm-4.6v', 'glm-5v',
+  'qwen-vl', 'qwen2-vl', 'qwen2.5-vl', 'qwen3-vl', 'qwenvl', 'qvq',
+  'gpt-4o', 'gpt-4.1', 'gpt-4-turbo', 'gpt-4-vision', 'gpt-5', 'o1', 'o3', 'o4-mini',
+  'claude-3', 'claude-4', 'claude-sonnet', 'claude-opus', 'claude-haiku',
+  'gemini', 'vision', 'llava', 'internvl', 'minicpm-v', 'step-1v', 'step-1o',
+  'doubao-vision', 'doubao-1.5-vision', 'kimi-vl', 'moonshot-v1-8k-vision', 'yi-vl',
+  'pixtral', 'ernie-4.5-vl', 'ernie-5.0', 'deepseek-vl',
+];
+
+/** 自动判断模型名是否属于常见的视觉模型；自定义模型可在配置里手动打开视觉开关 */
+export function isVisionModel(model: string, protocol?: string): boolean {
+  // 自定义 Webhook 由使用方自行处理 image 字段，不做模型名限制
+  if (protocol === 'webhook') return true;
+  const name = model.trim().toLowerCase();
+  if (!name) return false;
+  return VISION_MODEL_HINTS.some((hint) => name.includes(hint));
+}
+
 export interface AgentCallParams {
   userText: string;
   history: Message[];
