@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, PanResponder, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import type { Theme } from '../constants/theme';
-import { useScaledStyles, wizardScaleOf, type DisplayPrefs, type ScreenShape } from '../constants/display';
+import { recommendedScaleFor, useScaledStyles, wizardScaleOf, type DisplayPrefs, type ScreenShape } from '../constants/display';
 
 interface Props {
   visible: boolean;
@@ -20,10 +20,7 @@ const SHAPES: { key: ScreenShape; label: string; desc: string }[] = [
   { key: 'phone', label: '手机竖屏', desc: '常规手机 / 平板' },
 ];
 
-/** 小屏/圆屏的整体缩放推荐值 */
-function recommendedScale(shape: ScreenShape): { uiScale: number; densityScale: number } {
-  return shape === 'phone' ? { uiScale: 1, densityScale: 1 } : { uiScale: 0.75, densityScale: 0.85 };
-}
+const shapeLabel = (shape: ScreenShape) => SHAPES.find((s) => s.key === shape)?.label ?? shape;
 
 function ShapeIcon({ shape, active, theme, S }: { shape: ScreenShape; active: boolean; theme: Theme; S: any }) {
   const color = active ? theme.accent : theme.faint;
@@ -97,7 +94,15 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
   useEffect(() => {
     if (!visible) return;
     setStep(initialStep);
-    setShape(prefs.shape === 'auto' ? prefs.detected : prefs.shape);
+    const initialShape = prefs.shape === 'auto' ? prefs.detected : prefs.shape;
+    setShape(initialShape);
+    // 首次使用：自动检测已选好屏幕形状，这里补上对应的推荐整体缩放
+    if (!prefs.initialized) {
+      onUpdate({
+        ...recommendedScaleFor(initialShape),
+        roundInset: initialShape === 'round' ? 22 : 12,
+      });
+    }
   }, [visible, initialStep]);
   const sizeScale = prefs.uiScale * prefs.densityScale;
   // 向导自身跟随缩小，但保留最小可操作比例；预览区按真实整体缩放展示
@@ -108,7 +113,7 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
   if (!visible) return null;
 
   const finish = () => {
-    onUpdate({ shape, initialized: true, ...(shape === 'round' ? { detected: 'round' as ScreenShape } : {}) });
+    onUpdate({ shape, initialized: true });
     onFinish();
   };
 
@@ -117,10 +122,18 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
       <View style={S.mask}>
         <View style={[S.card, { backgroundColor: theme.device, borderColor: theme.border }]}>
           <Text style={[S.title, { color: theme.ink }]}>屏幕适配设置</Text>
+          <View style={[S.autoBanner, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}>
+            <Text style={[S.autoTitle, { color: theme.accent }]}>
+              {`已自动识别：${prefs.deviceModel ? `${prefs.deviceModel} · ` : ''}${shapeLabel(shape)}`}
+            </Text>
+            <Text style={[S.autoSub, { color: theme.muted }]}>
+              {`已自动选择对应屏幕形状，并套用推荐整体缩放 ${Math.round(prefs.uiScale * prefs.densityScale * 100)}%`}
+            </Text>
+          </View>
           <Text style={[S.sub, { color: theme.faint }]}>
             {step === 'shape'
-              ? '第一步：请确认你的屏幕形状，图标会按屏幕自动排布。'
-              : '第二步：调节整体缩放（UI 大小与 DPI），把界面整体缩小以适应屏幕，实时预览直到合适。'}
+              ? '如果识别有误，可手动更正屏幕形状；选择后会套用对应的推荐缩放。'
+              : '调节整体缩放（UI 大小与 DPI），把界面整体缩小以适应屏幕，实时预览直到合适。'}
           </Text>
 
           {step === 'shape' ? (
@@ -131,7 +144,13 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
                 return (
                   <TouchableOpacity
                     key={s.key}
-                    onPress={() => setShape(s.key)}
+                    onPress={() => {
+                      setShape(s.key);
+                      onUpdate({
+                        ...recommendedScaleFor(s.key),
+                        roundInset: s.key === 'round' ? 22 : 12,
+                      });
+                    }}
                     style={[S.shapeCard, {
                       borderColor: active ? theme.accent : theme.border,
                       backgroundColor: active ? theme.accentSoft : theme.screen,
@@ -191,7 +210,7 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
                 />
               ) : null}
               <TouchableOpacity
-                onPress={() => onUpdate({ ...recommendedScale(shape), fontScale: 1, roundInset: shape === 'round' ? 22 : 12 })}
+                onPress={() => onUpdate({ ...recommendedScaleFor(shape), fontScale: 1, roundInset: shape === 'round' ? 22 : 12 })}
                 style={[S.resetBtn, { borderColor: theme.border }]}
               >
                 <Text style={[S.resetText, { color: theme.muted }]}>恢复推荐大小</Text>
@@ -226,6 +245,9 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
 const styles = StyleSheet.create({
   mask: { flex: 1, backgroundColor: 'rgba(20,12,16,0.62)', justifyContent: 'center', alignItems: 'center', padding: 18 },
   card: { width: '100%', maxWidth: 380, maxHeight: '90%', borderWidth: 1, borderRadius: 20, padding: 18 },
+  autoBanner: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 10, alignItems: 'center' },
+  autoTitle: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  autoSub: { fontSize: 10, marginTop: 3, textAlign: 'center' },
   title: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
   sub: { fontSize: 11, lineHeight: 17, textAlign: 'center', marginTop: 6, marginBottom: 14 },
   shapeList: { gap: 8 },

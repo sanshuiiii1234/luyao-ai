@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '0.40.2';
+export const APP_VERSION = '1.0.0';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.0',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.0',
+    notes: [
+      '兼容性增强：相机、麦克风、自动对焦声明为可选硬件，无摄像头的手表也能安装；补充 Wear OS 独立应用声明',
+      '首次启动改为自动检测设备型号与屏幕形态，自动选择圆屏/方屏/手机并套用对应的推荐整体缩放，直接进入缩放调节页',
+      '适配向导顶部显示自动识别到的设备型号与形态，识别有误时可手动更正屏幕形状并自动切换推荐缩放',
+      '不同形态使用更细化的推荐缩放：圆屏手表约 62%，方屏手表约 70%，手机 100%',
+    ],
+  },
   {
     version: '0.40.2',
     date: '2026-12-31',

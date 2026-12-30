@@ -43,7 +43,8 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
   const display = useDisplay();
   const S = useScaledStyles(styles);
   const [showSetup, setShowSetup] = useState(!display.prefs.initialized);
-  const [setupStep, setSetupStep] = useState<'shape' | 'tune'>('shape');
+  // 首次启动已自动识别设备形态，直接进入缩放调节；从设置里重开则从形状页开始
+  const [setupStep, setSetupStep] = useState<'shape' | 'tune'>(display.prefs.initialized ? 'shape' : 'tune');
   const x = useRelay();
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const [input, setInput] = useState('');

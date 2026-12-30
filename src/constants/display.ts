@@ -11,6 +11,8 @@ export interface DeviceInfo {
   widthDp: number;
   heightDp: number;
   densityDpi: number;
+  /** 设备厂牌与型号，用于首次启动自动识别提示 */
+  model: string;
 }
 
 export interface DisplayPrefs {
@@ -28,6 +30,8 @@ export interface DisplayPrefs {
   fontScale: number;
   /** 圆屏边缘内收 dp */
   roundInset: number;
+  /** 自动检测到的设备型号（仅用于向导展示） */
+  deviceModel: string;
 }
 
 export const DEFAULT_DISPLAY_PREFS: DisplayPrefs = {
@@ -38,6 +42,7 @@ export const DEFAULT_DISPLAY_PREFS: DisplayPrefs = {
   densityScale: 1,
   fontScale: 1,
   roundInset: 22,
+  deviceModel: '',
 };
 
 const STORAGE_KEY = 'luyao.displayPrefs.v1';
@@ -58,7 +63,7 @@ const clamp = (v: unknown, min: number, max: number, fallback: number): number =
 };
 
 const native = NativeModules.LuyaoDisplay as
-  | { deviceInfo(): Promise<{ isRound: boolean; isWatch: boolean; widthDp: number; heightDp: number; densityDpi: number }> }
+  | { deviceInfo(): Promise<{ isRound: boolean; isWatch: boolean; widthDp: number; heightDp: number; densityDpi: number; model?: string }> }
   | undefined;
 
 /** 自动检测设备形态：优先原生 Configuration.isScreenRound / android.hardware.type.watch */
@@ -71,7 +76,10 @@ export async function detectDevice(): Promise<DeviceInfo> {
       let shape: ScreenShape = 'phone';
       if (d.isRound) shape = 'round';
       else if (d.isWatch || (widthDp > 0 && widthDp < 340 && heightDp < 480)) shape = 'square';
-      return { isRound: !!d.isRound, isWatch: !!d.isWatch, widthDp, heightDp, densityDpi: Number(d.densityDpi) || 0 };
+      return {
+        isRound: !!d.isRound, isWatch: !!d.isWatch, widthDp, heightDp,
+        densityDpi: Number(d.densityDpi) || 0, model: d.model || '',
+      };
     } catch {
       // 回退尺寸判断
     }
@@ -83,6 +91,7 @@ export async function detectDevice(): Promise<DeviceInfo> {
     widthDp: Math.round(width),
     heightDp: Math.round(height),
     densityDpi: 0,
+    model: '',
   };
 }
 
@@ -94,6 +103,13 @@ export function shapeOfDevice(d: DeviceInfo): ScreenShape {
 
 export function effectiveShape(prefs: DisplayPrefs): ScreenShape {
   return prefs.shape === 'auto' ? prefs.detected : prefs.shape;
+}
+
+/** 按屏幕形态给出推荐的整体缩放（UI 大小 × 显示密度），首次启动自动套用 */
+export function recommendedScaleFor(shape: ScreenShape): { uiScale: number; densityScale: number } {
+  if (shape === 'round') return { uiScale: 0.74, densityScale: 0.84 };
+  if (shape === 'square') return { uiScale: 0.8, densityScale: 0.88 };
+  return { uiScale: 1, densityScale: 1 };
 }
 
 /** 整体缩放系数 = UI 大小 × 显示密度，同时作用于尺寸、间距与文字，用于整体缩小适配屏幕 */
@@ -130,9 +146,10 @@ export async function loadDisplayPrefs(): Promise<DisplayPrefs> {
   }
   const detected = shapeOfDevice(d);
   const firstRun = saved.initialized !== true && saved.uiScale === undefined;
-  // 首次运行在手表/小屏上默认整体缩小，避免内容溢出；已有用户保持原设置
-  const defaultUiScale = firstRun && detected !== 'phone' ? 0.75 : 1;
-  const defaultDensityScale = firstRun && detected !== 'phone' ? 0.85 : 1;
+  // 首次运行按自动检测到的形态套用推荐整体缩放，避免内容溢出；已有用户保持原设置
+  const rec = recommendedScaleFor(detected);
+  const defaultUiScale = firstRun ? rec.uiScale : 1;
+  const defaultDensityScale = firstRun ? rec.densityScale : 1;
   return {
     initialized: saved.initialized === true,
     shape: (['auto', 'round', 'square', 'phone'] as const).includes(saved.shape as ShapeChoice)
@@ -142,6 +159,7 @@ export async function loadDisplayPrefs(): Promise<DisplayPrefs> {
     densityScale: clamp(saved.densityScale, 0.75, 1.2, defaultDensityScale),
     fontScale: clamp(saved.fontScale, 0.85, 1.3, 1),
     roundInset: clamp(saved.roundInset, 0, 48, detected === 'round' ? 22 : 12),
+    deviceModel: typeof saved.deviceModel === 'string' && saved.deviceModel ? saved.deviceModel : d.model,
   };
 }
 

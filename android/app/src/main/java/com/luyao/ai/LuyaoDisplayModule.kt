@@ -24,6 +24,14 @@ class LuyaoDisplayModule(private val ctx: ReactApplicationContext) : ReactContex
       putInt("heightDp", cfg.screenHeightDp)
       putInt("densityDpi", cfg.densityDpi)
       putDouble("fontScale", cfg.fontScale.toDouble())
+      putString(
+        "model",
+        listOf(Build.MANUFACTURER, Build.MODEL)
+          .map { it.trim() }
+          .filter { it.isNotEmpty() }
+          .distinctBy { it.lowercase() }
+          .joinToString(" "),
+      )
     })
   }
 }

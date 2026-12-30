@@ -1,10 +1,10 @@
 {
   "notices": [
     {
-      "id": "2026-12-31-v0.40.2-download-state",
-      "title": "AI·LuYao v0.40.2 修复重复下载",
-      "body": "修复下载到 100% 后又被要求重新下载的问题：下载完成状态现在会本地持久保存，退出应用、进程被回收或重新进入更新页都能识别已下载好的安装包并直接显示「立即安装」，已下载的同一安装包不会重复下载。\n\n开发者：三水 · 更新反馈群 QQ 762945348 · GitHub：https://github.com/sanshuiiii1234/luyao-ai。点「前往更新」安装新版。",
-      "min_app_version": "0.40.2",
+      "id": "2026-12-31-v1.0.0-autodetect-compat",
+      "title": "AI·LuYao v1.0.0 自动识别设备与兼容性增强",
+      "body": "首次启动自动检测设备型号与屏幕形态，自动选择圆屏/方屏/手机并套用推荐整体缩放，直接进入缩放调节；相机与麦克风改为可选硬件，无摄像头手表也能安装，并补充 Wear OS 独立应用声明。\n\n开发者：三水 · 更新反馈群 QQ 762945348 · GitHub：https://github.com/sanshuiiii1234/luyao-ai。点「前往更新」安装新版。",
+      "min_app_version": "1.0.0",
       "action": "update",
       "action_url": ""
     }
