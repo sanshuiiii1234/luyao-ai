@@ -23,13 +23,15 @@ import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicLongArray
 
 /**
- * 应用内更新：GitHub Releases 检查 + 国内镜像优先 + 4 段并行下载 + APK 安装。
+ * 应用内更新：GitHub Releases 检查 + 多镜像测速选源 + 多线路并行分段下载 + APK 安装。
  *
- * 镜像策略沿用实测结论：
- * - API 检查走 gh-proxy.com / gh-proxy.org（ghfast.top 对 api.github.com 返回 403），直连兜底；
- * - 下载走 ghfast.top / gh-proxy.com / gh-proxy.org，直连兜底；支持 Range 206 时 4 段并行提速。
+ * 镜像策略：
+ * - API 检查走 gh-proxy.com / gh-proxy.org / ghproxy.net，直连兜底；
+ * - 下载先对内置镜像 + MirrorHub 自动巡检节点做短测速，选最快的若干条线路并行分段下载，
+ *   单段失败自动换线路重试；节点列表来源：https://github.com/mihsian77/MirrorHub
  */
 class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
 
@@ -37,16 +39,30 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     private const val TAG = "LuyaoUpdate"
     const val EVENT_PROGRESS = "LuyaoUpdateProgress"
 
-    private val API_MIRRORS = listOf("https://gh-proxy.com/", "https://gh-proxy.org/")
+    private val API_MIRRORS = listOf("https://gh-proxy.com/", "https://gh-proxy.org/", "https://ghproxy.net/")
+    private val NOTICE_MIRRORS = listOf(
+      "https://gh-proxy.org/", "https://ghproxy.net/", "https://gh-proxy.com/",
+      "https://gh-proxy.gdpicp.top/", "https://ghfast.top/", "",
+    )
+    /** 内置下载镜像：结合国内实测与 MirrorHub 巡检结果，动态节点会补充在后面 */
     private val DOWNLOAD_MIRRORS = listOf(
+      "https://gh-proxy.gdpicp.top/",
+      "https://ghproxy.stevenzxs.cn/",
+      "https://gh-proxy.org/",
+      "https://ghproxy.net/",
+      "https://cdn.crashmc.com/",
+      "https://gh.dpik.top/",
       "https://ghfast.top/",
       "https://gh-proxy.com/",
-      "https://gh-proxy.org/",
+      "https://gh.sixyin.com/",
       "", // 直连兜底
     )
+    private const val NODES_JSON = "https://raw.githubusercontent.com/mihsian77/MirrorHub/main/active-nodes.json"
     private const val CONNECT_MS = 8_000
     private const val READ_MS = 20_000
-    private const val SEGMENTS = 4
+    private const val SEGMENTS = 8
+    private const val MAX_ACTIVE_LINES = 6
+    private const val PROBE_BYTES = 512 * 1024
     private const val BUFFER_SIZE = 64 * 1024
     private val REPO_PATTERN = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -54,6 +70,19 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     private const val NOTICE_FILE = "notice.json"
     private const val API_PAGE_SIZE = 100
   }
+
+  private data class Mirror(val label: String, val url: String)
+  private data class Probe(
+    val url: String,
+    val label: String,
+    val total: Long,
+    val supportsRange: Boolean,
+    val speedBps: Long = 0,
+  )
+
+  @Volatile
+  private var dynamicNodesLoaded = false
+  private val dynamicDomains = CopyOnWriteArrayList<String>()
 
   private val cancelled = AtomicBoolean(false)
   private val activeConnections = CopyOnWriteArrayList<HttpURLConnection>()
@@ -152,8 +181,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
       return
     }
     val rawUrl = "https://raw.githubusercontent.com/$cleanRepo/main/$NOTICE_FILE"
-    val mirrors = listOf("https://gh-proxy.com/", "https://ghfast.top/", "")
-    for (prefix in mirrors) {
+    for (prefix in NOTICE_MIRRORS) {
       val candidate = prefix + rawUrl
       val conn = try {
         open(candidate, null, 6_000, 10_000)
@@ -175,9 +203,134 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     promise.resolve(null)
   }
 
-  /** 下载 APK 到应用缓存目录；完成时 resolve 本地绝对路径，进度走 EVENT_PROGRESS 事件。 */
+  /** 测速所有候选镜像，返回按速度降序排列的线路列表，供 UI 选源。 */
   @ReactMethod
-  fun downloadApk(apkUrl: String, expectedSize: Double, promise: Promise) {
+  fun probeMirrors(apkUrl: String, promise: Promise) {
+    if (!apkUrl.startsWith("https://")) {
+      promise.resolve("[]")
+      return
+    }
+    val candidates = allMirrors(apkUrl)
+    val probes = probeMirrorsInternal(apkUrl, 0L, candidates, timeoutMs = 8_000)
+    val arr = JSONArray()
+    for (p in probes) {
+      arr.put(JSONObject().apply {
+        put("label", p.label)
+        put("url", p.url)
+        put("speedBps", p.speedBps)
+      })
+    }
+    promise.resolve(arr.toString())
+  }
+
+  /** 加载 MirrorHub 自动巡检的在线节点（仅保留通过内容校验、支持 Release Range 的节点）。 */
+  private fun loadDynamicNodes() {
+    if (dynamicNodesLoaded) return
+    dynamicNodesLoaded = true
+    val urls = listOf("https://gh-proxy.org/", "https://gh-proxy.com/", "") +
+      listOf("https://gh-proxy.gdpicp.top/")
+    for (prefix in urls) {
+      if (dynamicDomains.isNotEmpty()) break
+      val conn = try {
+        open(prefix + NODES_JSON, null, 5_000, 8_000)
+      } catch (e: Exception) {
+        continue
+      }
+      try {
+        if (conn.responseCode !in 200..299) continue
+        val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val arr = JSONObject(body).optJSONArray("nodes") ?: continue
+        val found = mutableListOf<Pair<String, Double>>()
+        for (i in 0 until arr.length()) {
+          val n = arr.optJSONObject(i) ?: continue
+          val domain = n.optString("domain", "")
+          val rangeOk = n.optBoolean("release_range_ok", false)
+          val caps = n.optJSONArray("capabilities")
+          val canRelease = (0 until (caps?.length() ?: 0)).any {
+            caps?.optString(it) == "release"
+          }
+          if (domain.isNotEmpty() && rangeOk && canRelease) {
+            found += domain to n.optDouble("bandwidth_mbps", 0.0)
+          }
+        }
+        found.sortByDescending { it.second }
+        found.take(10).forEach { dynamicDomains.add(it.first) }
+      } catch (e: Exception) {
+        Log.w(TAG, "load dynamic nodes failed", e)
+      } finally {
+        conn.disconnect()
+      }
+    }
+  }
+
+  /** 内置镜像 + 动态节点，去重；直连始终位于末尾。 */
+  private fun allMirrors(apkUrl: String): List<Mirror> {
+    loadDynamicNodes()
+    val prefixes = LinkedHashSet<String>()
+    prefixes.addAll(DOWNLOAD_MIRRORS)
+    dynamicDomains.forEach { prefixes.add("https://$it/") }
+    val direct = prefixes.contains("")
+    prefixes.remove("")
+    val list = prefixes.map { prefix ->
+      val label = prefix.trimEnd('/').removePrefix("https://")
+      Mirror(label, prefix + apkUrl)
+    }.toMutableList()
+    if (direct) list.add(Mirror("直连", apkUrl))
+    return list
+  }
+
+  /** 并发读取每条线路前 512KB 测速，只保留支持 Range 206 且可用的线路，按实测吞吐降序。 */
+  private fun probeMirrorsInternal(
+    apkUrl: String,
+    expectedSize: Long,
+    candidates: List<Mirror>,
+    timeoutMs: Int = 7_000,
+  ): List<Probe> {
+    val results = CopyOnWriteArrayList<Probe>()
+    val threads = candidates.map { m ->
+      Thread({
+        val conn = try {
+          open(m.url, "bytes=0-${PROBE_BYTES - 1}", 6_000, timeoutMs)
+        } catch (e: Exception) {
+          return@Thread
+        }
+        activeConnections.add(conn)
+        val t0 = System.currentTimeMillis()
+        try {
+          if (conn.responseCode != 206) return@Thread
+          val range = conn.getHeaderField("Content-Range")
+          val total = range?.substringAfterLast('/')?.toLongOrNull()
+            ?: expectedSize
+          var bytes = 0L
+          val buf = ByteArray(32 * 1024)
+          conn.inputStream.use { input ->
+            while (bytes < PROBE_BYTES && !cancelled.get()) {
+              val n = input.read(buf, 0, minOf(buf.size, (PROBE_BYTES - bytes).toInt()))
+              if (n < 0) break
+              bytes += n
+            }
+          }
+          val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1)
+          if (bytes >= 64 * 1024) {
+            val speed = bytes * 1000L / elapsed
+            results.add(Probe(m.url, m.label, total, true, speed))
+          }
+        } catch (e: Exception) {
+          Log.d(TAG, "probe ${m.label} failed: ${e.message}")
+        } finally {
+          activeConnections.remove(conn)
+          conn.disconnect()
+        }
+      }, "luyao-probe-${m.label.take(12)}").also { it.start() }
+    }
+    threads.forEach { it.join(timeoutMs + 4_000L) }
+    return results.sortedByDescending { it.speedBps }
+  }
+
+  /** 下载 APK 到应用缓存目录；完成时 resolve 本地绝对路径，进度走 EVENT_PROGRESS 事件。
+   * preferredLabel 非空时优先使用指定线路（其余仍可并行分担分段）。 */
+  @ReactMethod
+  fun downloadApk(apkUrl: String, expectedSize: Double, preferredLabel: String, promise: Promise) {
     if (!apkUrl.startsWith("https://")) {
       promise.reject("BAD_URL", "下载地址无效")
       return
@@ -190,17 +343,53 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     val finalFile = File(dir, "luyao-update.apk")
     val size = expectedSize.toLong().coerceAtLeast(0)
 
-    val candidates = DOWNLOAD_MIRRORS.map { prefix ->
-      val label = if (prefix.isEmpty()) "直连" else prefix.trimEnd('/').removePrefix("https://")
-      label to (prefix + apkUrl)
+    val mirrors = allMirrors(apkUrl)
+    val ordered = if (preferredLabel.isNotBlank()) {
+      val preferred = mirrors.filter { it.label.equals(preferredLabel.trim(), ignoreCase = true) }
+      preferred + mirrors.filterNot { it.label.equals(preferredLabel.trim(), ignoreCase = true) }
+    } else mirrors
+
+    val probes = probeMirrorsInternal(apkUrl, size, ordered)
+    val lines = probes.take(MAX_ACTIVE_LINES)
+
+    if (lines.isNotEmpty()) {
+      if (partFile.exists()) partFile.delete()
+      try {
+        val total = if (size > 0) size else lines.first().total
+        val labelText = if (lines.size > 1) "多线路并行" else lines.first().label
+        downloadMultiLine(lines, partFile, total, labelText)
+        if (size > 0 && partFile.length() != size) {
+          throw IOException("安装包大小不匹配（${partFile.length()} / $size）")
+        }
+        if (partFile.length() <= 0L) throw IOException("下载内容为空")
+        emitProgress(100, partFile.length(), size, 0, labelText, lines.size)
+        if (finalFile.exists()) finalFile.delete()
+        if (!partFile.renameTo(finalFile)) {
+          partFile.copyTo(finalFile, overwrite = true)
+          partFile.delete()
+        }
+        promise.resolve(finalFile.absolutePath)
+        return
+      } catch (e: Exception) {
+        if (cancelled.get()) {
+          partFile.delete()
+          promise.reject("CANCELLED", "已取消下载")
+          return
+        }
+        Log.w(TAG, "multi-line download failed, fallback to single mirror", e)
+        emitProgress(0, 0, size, 0, "切换线路…", 0)
+      } finally {
+        activeConnections.clear()
+      }
     }
 
+    // 兜底：测速全部失败时按原始顺序逐条尝试
     var lastError: Exception? = null
-    for ((label, url) in candidates) {
+    for (m in ordered) {
       if (cancelled.get()) break
       try {
         if (partFile.exists()) partFile.delete()
-        val probe = probe(url, label, size)
+        val probe = probe(m.url, m.label, size)
         if (probe.supportsRange && probe.total > SEGMENTS) {
           downloadSegmented(probe, partFile, size)
         } else {
@@ -211,7 +400,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
           throw IOException("安装包大小不匹配（${partFile.length()} / $size），已换线路")
         }
         if (partFile.length() <= 0L) throw IOException("下载内容为空")
-        emitProgress(100, partFile.length(), total, 0, label, SEGMENTS)
+        emitProgress(100, partFile.length(), total, 0, m.label, SEGMENTS)
         if (finalFile.exists()) finalFile.delete()
         if (!partFile.renameTo(finalFile)) {
           partFile.copyTo(finalFile, overwrite = true)
@@ -225,7 +414,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
           return
         }
         lastError = e
-        Log.w(TAG, "download via $label failed", e)
+        Log.w(TAG, "download via ${m.label} failed", e)
         emitProgress(0, 0, size, 0, "切换线路…", 0)
       } finally {
         activeConnections.clear()
@@ -292,8 +481,6 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     }
   }
 
-  private data class Probe(val url: String, val label: String, val total: Long, val supportsRange: Boolean)
-
   /** 先用 Range 0-0 探测是否支持断点与总大小；不支持时退化为单连接下载。 */
   private fun probe(url: String, label: String, expectedSize: Long): Probe {
     var fallbackTotal = expectedSize
@@ -319,6 +506,88 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
       activeConnections.remove(conn)
       conn.disconnect()
     }
+  }
+
+  /** 多线路并行分段：每段优先走不同镜像，失败自动换下一条线路重试。 */
+  private fun downloadMultiLine(lines: List<Probe>, target: File, total: Long, labelText: String) {
+    val count = if (total < 1024 * 1024) 1 else SEGMENTS
+    val chunk = total / count
+    val ranges = (0 until count).map { i ->
+      val start = i * chunk
+      val end = if (i == count - 1) total - 1 else (i + 1) * chunk - 1
+      start to end
+    }
+    val partDone = AtomicLongArray(count)
+    val errors = CopyOnWriteArrayList<Exception>()
+    val threads = ranges.mapIndexed { index, (start, end) ->
+      Thread({
+        val attempts = minOf(lines.size, 3)
+        var ok = false
+        for (attempt in 0 until attempts) {
+          if (cancelled.get()) break
+          val line = lines[(index + attempt) % lines.size]
+          partDone.set(index, 0L)
+          val conn = try {
+            open(line.url, "bytes=$start-$end")
+          } catch (e: Exception) {
+            errors.add(e)
+            continue
+          }
+          activeConnections.add(conn)
+          try {
+            if (conn.responseCode != 206) throw IOException("分段 $index 线路 ${line.label} 返回 HTTP ${conn.responseCode}")
+            RandomAccessFile(target, "rw").use { raf ->
+              raf.seek(start)
+              conn.inputStream.use { input ->
+                val buf = ByteArray(BUFFER_SIZE)
+                while (!cancelled.get()) {
+                  val n = input.read(buf)
+                  if (n < 0) break
+                  raf.write(buf, 0, n)
+                  partDone.addAndGet(index, n.toLong())
+                }
+              }
+            }
+            if (cancelled.get()) throw IOException("cancelled")
+            ok = true
+            break
+          } catch (e: Exception) {
+            errors.add(e)
+            Log.w(TAG, "segment $index via ${line.label} failed (attempt $attempt)", e)
+          } finally {
+            activeConnections.remove(conn)
+            conn.disconnect()
+          }
+        }
+        if (!ok && !cancelled.get()) errors.add(IOException("分段 $index 下载失败"))
+      }, "luyao-ml-$index").also { it.start() }
+    }
+    val reporter = Thread({
+      var lastAt = System.currentTimeMillis()
+      var lastBytes = 0L
+      while (!cancelled.get() && threads.any { it.isAlive }) {
+        Thread.sleep(250)
+        val now = System.currentTimeMillis()
+        var cur = 0L
+        for (i in 0 until count) cur += partDone.get(i)
+        val speed = (cur - lastBytes) * 1000L / (now - lastAt).coerceAtLeast(1)
+        emitProgress(
+          percent = (cur * 100 / total).toInt().coerceIn(0, 99),
+          bytes = cur,
+          total = total,
+          speedBps = speed,
+          label = labelText,
+          line = lines.size,
+        )
+        lastAt = now
+        lastBytes = cur
+      }
+    }, "luyao-ml-progress").also { it.start() }
+    threads.forEach { it.join() }
+    reporter.join(1_000)
+    if (cancelled.get()) throw IOException("cancelled")
+    if (errors.isNotEmpty()) throw errors.first()
+    if (target.length() != total) throw IOException("下载长度不匹配（${target.length()} / $total）")
   }
 
   private fun downloadSegmented(p: Probe, target: File, expectedSize: Long) {

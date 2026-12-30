@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '0.38.0';
+export const APP_VERSION = '0.38.1';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,16 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '0.38.1',
+    date: '2026-12-31',
+    title: 'AI·LuYao v0.38.1',
+    notes: [
+      '下载线路改为自动测速选最快镜像，多线路并行分段下载，速度明显提升',
+      '接入 MirrorHub 自动巡检在线节点池，并支持在更新页手动测速选源',
+      '单段失败自动切换线路重试',
+    ],
+  },
   {
     version: '0.38.0',
     date: '2026-12-31',

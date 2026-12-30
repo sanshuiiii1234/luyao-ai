@@ -6,9 +6,9 @@ import type { Theme } from '../constants/theme';
 import { BUILTIN_RELEASE_NOTES, APP_VERSION } from '../constants/update';
 import {
   cancelDownload, checkUpdate, compareVersions, downloadApk, fetchReleaseLogs,
-  formatBytes, formatSpeed, installApk, isUpdateSupported,
+  formatBytes, formatSpeed, installApk, isUpdateSupported, probeMirrors,
   openInstallSettings,
-  type DownloadProgress, type ReleaseInfo,
+  type DownloadProgress, type MirrorSpeed, type ReleaseInfo,
 } from '../services/update';
 
 interface Props {
@@ -36,6 +36,9 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
+  const [mirrors, setMirrors] = useState<MirrorSpeed[]>([]);
+  const [probing, setProbing] = useState(false);
+  const [preferredMirror, setPreferredMirror] = useState('');
 
   const [logs, setLogs] = useState<ReleaseInfo[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -83,7 +86,7 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
     setProgress(null);
     setError('');
     try {
-      const path = await downloadApk(info, setProgress);
+      const path = await downloadApk(info, setProgress, preferredMirror);
       setDownloadedPath(path);
       setProgress({ percent: 100, bytes: info.apkSize, total: info.apkSize, speedBps: 0, label: '完成', line: 0 });
       onNotice?.('安装包已下载，点击「立即安装」完成更新');
@@ -91,6 +94,18 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
       setError(errorText(e));
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const doProbe = async (apkUrl: string) => {
+    setProbing(true);
+    setError('');
+    try {
+      const list = await probeMirrors(apkUrl);
+      setMirrors(list.slice(0, 8));
+      if (list.length === 0) setError('镜像测速失败，将自动尝试默认线路');
+    } finally {
+      setProbing(false);
     }
   };
 
@@ -206,7 +221,7 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
             <Text style={[styles.section, { color: theme.accent }]}>当前版本</Text>
             <Text style={[styles.bigVersion, { color: theme.ink }]}>AI·LuYao v{appVersion}</Text>
             <Text style={[styles.note, { color: theme.faint }]}>
-              更新走官方 GitHub Releases，国内自动优先走 gh-proxy / ghfast 镜像，支持 4 段并行加速下载。
+              更新走官方 GitHub Releases，自动测速挑选最快镜像，并支持多线路并行分段下载。
             </Text>
           </View>
 
@@ -239,6 +254,52 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
           {latest ? (
             <View style={{ marginTop: 12 }}>
               {renderRelease(latest, true)}
+              <View style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.section, { color: theme.accent, marginTop: 0, marginBottom: 0 }]}>下载线路</Text>
+                  <TouchableOpacity
+                    onPress={() => void doProbe(latest.apkUrl)}
+                    disabled={probing || downloading}
+                    style={[styles.smallBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft, opacity: (probing || downloading) ? 0.6 : 1 }]}
+                  >
+                    <Text style={[styles.smallBtnText, { color: theme.accent }]}>
+                      {probing ? '测速中…' : '测速选源'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={[styles.note, { color: theme.faint }]}>
+                  {preferredMirror
+                    ? `已优先线路：${preferredMirror}（其余线路并行分担）`
+                    : '自动：测速选最快线路，多线路并行分段加速。'}
+                </Text>
+                {mirrors.length > 0 ? (
+                  <View style={styles.mirrorWrap}>
+                    {mirrors.map((m) => {
+                      const active = preferredMirror === m.label;
+                      return (
+                        <TouchableOpacity
+                          key={m.label}
+                          onPress={() => setPreferredMirror(active ? '' : m.label)}
+                          style={[styles.mirrorChip, {
+                            borderColor: active ? theme.accent : theme.border,
+                            backgroundColor: active ? theme.accentSoft : theme.device,
+                          }]}
+                        >
+                          <Text style={[styles.mirrorText, { color: active ? theme.accent : theme.muted }]}>
+                            {m.label} · {formatSpeed(m.speedBps)}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                    {preferredMirror ? (
+                      <TouchableOpacity onPress={() => setPreferredMirror('')} style={styles.mirrorChip}>
+                        <Text style={[styles.mirrorText, { color: theme.accent }]}>恢复自动</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                ) : null}
+                <Text style={[styles.note, { color: theme.faint }]}>加速节点部分由 MirrorHub 提供。</Text>
+              </View>
               {progress && downloading ? (
                 <View style={[styles.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
                   <View style={styles.rowBetween}>
@@ -250,8 +311,8 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
                   </View>
                   <Text style={[styles.meta, { color: theme.faint }]}>
                     {formatBytes(progress.bytes)} / {formatBytes(progress.total)} · {formatSpeed(progress.speedBps)}
-                    {progress.label ? ` · 线路 ${progress.label}` : ''}
-                    {progress.line > 1 ? `（${progress.line} 段并行）` : ''}
+                    {progress.label ? ` · ${progress.label}` : ''}
+                    {progress.line > 1 ? `（${progress.line} 路并行）` : ''}
                   </Text>
                   <TouchableOpacity
                     onPress={() => { cancelDownload(); setDownloading(false); setError('已取消下载'); }}
@@ -331,4 +392,9 @@ const styles = StyleSheet.create({
   progressTitle: { fontSize: 12, fontWeight: '700' },
   progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden', marginTop: 8 },
   progressFill: { height: 8, borderRadius: 4 },
+  smallBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  smallBtnText: { fontSize: 11, fontWeight: '700' },
+  mirrorWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  mirrorChip: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
+  mirrorText: { fontSize: 10, fontWeight: '600' },
 });

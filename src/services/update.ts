@@ -7,7 +7,8 @@ interface NativeUpdateModule {
   appVersionCode(): Promise<number>;
   checkUpdate(repo: string, includePrerelease: boolean): Promise<string>;
   fetchReleases(repo: string, limit: number): Promise<string>;
-  downloadApk(apkUrl: string, expectedSize: number): Promise<string>;
+  downloadApk(apkUrl: string, expectedSize: number, preferredLabel: string): Promise<string>;
+  probeMirrors(apkUrl: string): Promise<string>;
   cancelDownload(): void;
   canInstallUnknownApps(): Promise<boolean>;
   openInstallSettings(): void;
@@ -39,6 +40,24 @@ export interface DownloadProgress {
   speedBps: number;
   label: string;
   line: number;
+}
+
+export interface MirrorSpeed {
+  label: string;
+  url: string;
+  speedBps: number;
+}
+
+/** 测速候选镜像，返回按速度降序的线路列表 */
+export async function probeMirrors(apkUrl: string): Promise<MirrorSpeed[]> {
+  if (!native || !apkUrl) return [];
+  try {
+    const raw = await native.probeMirrors(apkUrl);
+    const list = JSON.parse(raw) as MirrorSpeed[];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
 }
 
 export const isUpdateSupported = (): boolean => Platform.OS === 'android' && !!native;
@@ -154,6 +173,7 @@ export async function fetchReleaseLogs(limit = 15, repoOverride?: string): Promi
 export async function downloadApk(
   info: Pick<ReleaseInfo, 'apkUrl' | 'apkSize'>,
   onProgress?: (p: DownloadProgress) => void,
+  preferredLabel: string = '',
 ): Promise<string> {
   if (!native) throw new Error('当前平台不支持应用内下载');
   if (!info.apkUrl) throw new Error('该版本未附带 APK 安装包');
@@ -161,7 +181,7 @@ export async function downloadApk(
     ? DeviceEventEmitter.addListener(UPDATE_PROGRESS_EVENT, (p: DownloadProgress) => onProgress(p))
     : null;
   try {
-    return await native.downloadApk(info.apkUrl, info.apkSize || 0);
+    return await native.downloadApk(info.apkUrl, info.apkSize || 0, preferredLabel || '');
   } finally {
     sub?.remove();
   }
