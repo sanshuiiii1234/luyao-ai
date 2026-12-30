@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '0.37.2';
+export const APP_VERSION = '0.38.0';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '0.38.0',
+    date: '2026-12-31',
+    title: 'AI·LuYao v0.38.0',
+    notes: [
+      '外观新增颜料盘选色，支持任意颜色实时预览',
+      '颜色选项调整为「主色 / 底色 / 顶栏色」，顶栏可独立配色或恢复自动',
+      '设置页签「记忆与日志」更名为「更多」',
+      '应用内更新固定为官方仓库，不再显示或修改仓库地址',
+    ],
+  },
   {
     version: '0.37.2',
     date: '2026-12-30',

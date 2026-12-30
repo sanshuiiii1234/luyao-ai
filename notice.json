@@ -1,11 +1,11 @@
 {
   "notices": [
     {
-      "id": "2026-12-30-app-update-enabled",
-      "title": "AI·LuYao 现已支持应用内更新",
-      "body": "设置 → 更多 → 检查更新与更新日志，可直接检查新版本、查看更新说明，并通过 GitHub 镜像高速下载安装。\n\n后续发版只需修改本 notice.json 并上传到仓库根目录，即可向老版本推送更新通知，无需再发新安装包。",
-      "min_app_version": "",
-      "action": "none",
+      "id": "2026-12-31-v0.38.0-appearance-update",
+      "title": "AI·LuYao v0.38.0 外观升级",
+      "body": "新增颜料盘任意选色，颜色项调整为「主色 / 底色 / 顶栏色」，顶栏支持独立配色；设置页签「记忆与日志」更名为「更多」。\n\n应用内更新已固定为官方仓库，不再显示和填写仓库地址，点「前往更新」即可下载安装新版。",
+      "min_app_version": "0.38.0",
+      "action": "update",
       "action_url": ""
     }
   ]
