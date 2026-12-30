@@ -1,0 +1,55 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "XiaoTao.moc3",
+    "Textures": [
+      "textures/texture_00.png"
+    ],
+    "Expressions": [
+      {
+        "Name": "Blink",
+        "File": "expressions/expression_01.exp3.json"
+      },
+      {
+        "Name": "Smile",
+        "File": "expressions/expression_02.exp3.json"
+      },
+      {
+        "Name": "Talk",
+        "File": "expressions/expression_03.exp3.json"
+      },
+      {
+        "Name": "Surprised",
+        "File": "expressions/expression_04.exp3.json"
+      }
+    ],
+    "Physics": "XiaoTao.physics3.json"
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": [
+        "ParamMouthOpenY"
+      ]
+    }
+  ],
+  "HitAreas": [
+    {
+      "Name": "Head",
+      "Id": "EyeLeft"
+    },
+    {
+      "Name": "Body",
+      "Id": "Base"
+    }
+  ]
+}

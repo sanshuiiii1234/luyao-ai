@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "AI·LuYao",
+    "slug": "luyao-ai-app",
+    "version": "0.37.2",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFF3F7"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.luyao.ai",
+      "buildNumber": "2",
+      "infoPlist": {
+        "NSCameraUsageDescription": "允许路遥使用摄像头，才能看见你手里的东西和此刻的环境"
+      }
+    },
+    "android": {
+      "package": "com.luyao.ai",
+      "versionCode": 7,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#EDDCE5"
+      },
+      "permissions": [
+        "RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "路遥需要麦克风权限，才能听你倾诉",
+          "audioRecorderAndroidPermission": {
+            "title": "麦克风权限",
+            "message": "允许路遥使用麦克风录音，长按对讲才能工作",
+            "buttonPositive": "允许"
+          }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "允许路遥使用摄像头，才能看见你手里的东西和此刻的环境",
+          "microphonePermission": "允许路遥使用麦克风，才能听你倾诉"
+        }
+      ]
+    ]
+  }
+}

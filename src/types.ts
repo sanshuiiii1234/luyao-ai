@@ -1,0 +1,94 @@
+export type DeviceState = 'idle' | 'recording' | 'thinking' | 'speaking' | 'resonance';
+
+export type AppMode = 'demo' | 'agent';
+
+export type AgentProtocol = 'openai' | 'webhook';
+
+export interface Message {
+  id: string;
+  role: 'user' | 'luyao';
+  text: string;
+  at: number;
+  resonance?: boolean;
+  source?: 'demo' | 'agent' | 'local';
+  imageUri?: string;
+}
+
+export interface VisionInput {
+  base64: string;
+  mimeType: string;
+  uri?: string;
+}
+
+export interface MemoryItem {
+  id: string;
+  text: string;
+  kind: 'entity' | 'emotion';
+  weight: number;
+  createdAt: number;
+  source: 'manual' | 'auto' | 'demo';
+}
+
+/** 结构化人设：设置页按栏展示，再拼成 system prompt 发给模型 */
+export interface PersonaFields {
+  /** AI 的名字 */
+  aiName: string;
+  /** 用户的名字 */
+  userName: string;
+  /** AI 的性格 / 身份 */
+  aiPersona: string;
+  /** 用户的性格 / 身份 */
+  userPersona: string;
+  /** AI 的语言习惯 */
+  aiStyle: string;
+}
+
+export interface AgentConfig {
+  protocol: AgentProtocol;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  webhookUrl: string;
+  systemPrompt: string;
+  /** 人设分栏；systemPrompt 由它拼出来 */
+  persona: PersonaFields;
+  timeoutMs: number;
+}
+
+export type AsrProvider = 'off' | 'system' | 'local' | 'openai';
+
+export type TtsProvider = 'local' | 'system' | 'openai' | 'minimax' | 'breeze';
+
+export interface VoiceConfig {
+  asrProvider: AsrProvider;
+  asrBaseUrl: string;
+  asrApiKey: string;
+  asrModel: string;
+  ttsProvider: TtsProvider;
+  ttsBaseUrl: string;
+  ttsApiKey: string;
+  ttsModel: string;
+  ttsVoice: string;
+  ttsGroupId: string;
+  ttsSpeed: number;
+}
+
+export interface AppOptions {
+  memoryInject: boolean;
+  autoExtract: boolean;
+  voiceInput: boolean;
+  voiceOutput: boolean;
+  /** 免按键连续对话：持续拾音、自动断句（仅 App 端） */
+  handsFree: boolean;
+}
+
+export interface DemoScenario {
+  id: string;
+  title: string;
+  subtitle: string;
+  memory: string;
+  history: Array<{ role: 'user' | 'luyao'; text: string }>;
+  followUp: string;
+  withoutMemory: string;
+  withMemory: string;
+}

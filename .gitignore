@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# build outputs
+.expo/
+dist/
+android/build/
+android/.gradle/
+android/local.properties
+android/app/build/
+*.apk
+*.aab
+
+# signing secrets (never commit release keystore)
+signing/*.keystore
+signing/*.jks
+*.jks
+*.keystore
+!android/app/debug.keystore
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store

@@ -1,0 +1,384 @@
+import type { AgentConfig, AppOptions, MemoryItem, Message, PersonaFields } from '../types';
+import { formatMemoryBlock, retrieveMemories } from './memory';
+
+export interface AgentCallParams {
+  userText: string;
+  history: Message[];
+  memories: MemoryItem[];
+  config: AgentConfig;
+  options: AppOptions;
+  audioBase64?: string;
+  audioMimeType?: string;
+  imageBase64?: string;
+  imageMimeType?: string;
+}
+
+export interface AgentReply {
+  text: string;
+  usedMemories: MemoryItem[];
+}
+
+interface SpeechChoice {
+  message?: { content?: unknown };
+  text?: unknown;
+}
+
+function extractText(data: unknown): string {
+  if (typeof data === 'string') return data.trim();
+  if (!data || typeof data !== 'object') return '';
+  const obj = data as Record<string, unknown>;
+  if (typeof obj.reply === 'string') return obj.reply.trim();
+  if (typeof obj.content === 'string') return obj.content.trim();
+  if (typeof obj.text === 'string') return obj.text.trim();
+  const choices = obj.choices as SpeechChoice[] | undefined;
+  if (Array.isArray(choices) && choices.length > 0) {
+    const first = choices[0];
+    const content = first.message?.content ?? first.text;
+    if (typeof content === 'string') return content.trim();
+    if (Array.isArray(content)) {
+      return content
+        .map((part) => (typeof part === 'string' ? part : (part as { text?: string })?.text ?? ''))
+        .join('')
+        .trim();
+    }
+  }
+  const output = obj.output as Array<{ content?: Array<{ text?: string }> }> | undefined;
+  if (Array.isArray(output) && output[0]?.content?.[0]?.text) {
+    return output[0].content[0].text.trim();
+  }
+  return '';
+}
+
+function userError(message: string): Error {
+  const err = new Error(message);
+  err.name = 'AgentMessage';
+  return err;
+}
+
+function isAbortLike(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === 'AbortError' || /abort|cancel/i.test(error.message || '');
+}
+
+function assertHttpUrl(url: string, label: string): void {
+  if (!/^https?:\/\//i.test(url.trim())) {
+    throw userError(`${label} 需要以 http:// 或 https:// 开头，请检查是否漏写了协议。`);
+  }
+}
+
+function clipDetail(detail: string): string {
+  const text = detail.replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+}
+
+function friendlyError(error: unknown, status?: number, detail?: string): Error {
+  const extra = clipDetail(detail || '');
+  if (error instanceof Error && (error.name === 'AbortError' || isAbortLike(error))) {
+    return userError('连接超时了，请检查 Agent 地址与网络，或在设置里调大「超时」。');
+  }
+  if (status === 401 || status === 403) {
+    return userError(`鉴权失败（HTTP ${status}），请核对 API Key 与权限。${extra ? `服务端说：${extra}` : ''}`);
+  }
+  if (status === 404) {
+    return userError(`接口不存在（HTTP 404），请核对 Base URL 或模型名。${extra ? `服务端说：${extra}` : ''}`);
+  }
+  if (status === 429) {
+    return userError(`请求太频繁或额度不足（HTTP 429）。${extra ? `服务端说：${extra}` : '请稍后再试或检查账户余额。'}`);
+  }
+  if (status && status >= 400) {
+    return userError(`Agent 返回 HTTP ${status}。${extra ? `服务端说：${extra}` : '请查看服务端日志。'}`);
+  }
+  if (error instanceof TypeError || /network request failed|failed to fetch|network error/i.test(error instanceof Error ? error.message : '')) {
+    return userError(
+      '连不上这个地址。若是浏览器预览，常见原因是目标服务未开启 CORS；请让 Agent 服务允许跨域，或填入支持跨域的本地中转地址。',
+    );
+  }
+  if (error instanceof Error) return error;
+  return userError('连接 Agent 时发生未知错误。');
+}
+
+async function postJson(url: string, body: unknown, headers: Record<string, string>, timeoutMs: number): Promise<unknown> {
+  const limit = Math.max(5000, timeoutMs);
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, limit);
+
+  try {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (timedOut) {
+        throw userError(
+          `连接超时：${Math.round(limit / 1000)} 秒内没有收到回复（请求已中止）。请检查 Agent 地址与网络，或在设置里调大「超时」。`,
+        );
+      }
+      if (isAbortLike(err)) {
+        throw userError('请求被系统或网络中断了，没有拿到回复，请再试一次。');
+      }
+      throw friendlyError(err);
+    }
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw friendlyError(new Error(`HTTP ${response.status}`), response.status, detail);
+    }
+    const raw = await response.text();
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return raw;
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AgentMessage') throw err;
+    throw friendlyError(err);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function callAgent(params: AgentCallParams): Promise<AgentReply> {
+  const { userText, history, memories, config, options, audioBase64, audioMimeType, imageBase64, imageMimeType } = params;
+  const usedMemories = options.memoryInject ? retrieveMemories(userText, memories, 4) : [];
+  const aiName = config.persona?.aiName?.trim() || '路遥';
+  const userName = config.persona?.userName?.trim() || '阿雾';
+  const visionHint = imageBase64
+    ? `\n\n${userName}刚用摄像头拍了一张照片，请先用你的视觉能力看清画面内容，再以${aiName}的语气自然回应；如果画面里有人或物品，可以轻声提一句。`
+    : '';
+  const system = config.systemPrompt + formatMemoryBlock(usedMemories) + visionHint;
+  const recent = history.slice(-20).map((m) => ({ role: m.role === 'luyao' ? 'assistant' : 'user', content: m.text }));
+
+  let data: unknown;
+  if (config.protocol === 'openai') {
+    const base = config.baseUrl.trim().replace(/\/+$/, '');
+    assertHttpUrl(base, 'Base URL');
+    const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
+    const headers: Record<string, string> = {};
+    if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+    const userContent = imageBase64
+      ? [
+          { type: 'text', text: userText },
+          { type: 'image_url', image_url: { url: `data:${imageMimeType || 'image/jpeg'};base64,${imageBase64}` } },
+        ]
+      : userText;
+    data = await postJson(
+      url,
+      { model: config.model.trim() || 'abab6.5s-chat', messages: [{ role: 'system', content: system }, ...recent, { role: 'user', content: userContent }], stream: false },
+      headers,
+      config.timeoutMs,
+    );
+  } else {
+    const url = config.webhookUrl.trim();
+    if (!url) throw new Error('请先填写自定义 Agent Webhook 地址。');
+    assertHttpUrl(url, 'Webhook 地址');
+    const headers: Record<string, string> = {};
+    if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+    data = await postJson(
+      url,
+      {
+        message: userText,
+        history: recent,
+        memories: usedMemories.map((m) => m.text),
+        persona: system,
+        ...(audioBase64 ? { audio: { base64: audioBase64, mimeType: audioMimeType || 'audio/m4a' } } : {}),
+        ...(imageBase64 ? { image: { base64: imageBase64, mimeType: imageMimeType || 'image/jpeg' } } : {}),
+      },
+      headers,
+      config.timeoutMs,
+    );
+  }
+
+  const text = extractText(data);
+  if (!text) throw new Error('Agent 已响应，但没有取到回复文本。请检查返回格式是否为 choices / reply / text。');
+  return { text, usedMemories };
+}
+
+export interface ObserveParams {
+  config: AgentConfig;
+  imageBase64: string;
+  imageMimeType: string;
+  previous?: string;
+}
+
+const OBSERVE_INSTRUCTION =
+  '你是「路遥」的眼睛。看到这一帧画面后，用简体中文客观说出画面里最主要的内容（人物、物品、动作、环境），不超过22个字；不要寒暄、不要加引号。' +
+  '如果和上一次描述基本一致、画面没有明显变化，只回复 SAME。';
+
+/** 实时视觉：给一帧画面，返回一句极短的观察；返回空串表示与上一帧相比没有变化。 */
+export async function observeFrame(params: ObserveParams): Promise<string> {
+  const { config, imageBase64, imageMimeType, previous } = params;
+  const prompt = previous ? `上一次你看到：「${previous}」。这是新的画面。` : '这是新的画面，你看到了什么？';
+  const timeoutMs = Math.min(config.timeoutMs, 15000);
+
+  let data: unknown;
+  if (config.protocol === 'openai') {
+    const base = config.baseUrl.trim().replace(/\/+$/, '');
+    assertHttpUrl(base, 'Base URL');
+    const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
+    const headers: Record<string, string> = {};
+    if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+    data = await postJson(
+      url,
+      {
+        model: config.model.trim() || 'abab6.5s-chat',
+        messages: [
+          { role: 'system', content: OBSERVE_INSTRUCTION },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: `data:${imageMimeType || 'image/jpeg'};base64,${imageBase64}` } },
+            ],
+          },
+        ],
+        stream: false,
+      },
+      headers,
+      timeoutMs,
+    );
+  } else {
+    const url = config.webhookUrl.trim();
+    if (!url) throw new Error('请先填写自定义 Agent Webhook 地址。');
+    assertHttpUrl(url, 'Webhook 地址');
+    const headers: Record<string, string> = {};
+    if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+    data = await postJson(
+      url,
+      {
+        type: 'vision.observe',
+        message: prompt,
+        image: { base64: imageBase64, mimeType: imageMimeType || 'image/jpeg' },
+        previous: previous ?? '',
+        persona: OBSERVE_INSTRUCTION,
+      },
+      headers,
+      timeoutMs,
+    );
+  }
+
+  const raw = extractText(data).replace(/^[\s"'“”‘’「」『』]+|[\s"'“”‘’「」『』]+$/g, '').trim();
+  if (!raw) return '';
+  if (/^SAME\b/i.test(raw) || raw === '无变化' || raw === '没有变化') return '';
+  return raw.split('\n')[0].slice(0, 48).trim();
+}
+
+export async function testAgent(config: AgentConfig): Promise<{ ok: boolean; message: string }> {
+  const probe: AgentConfig = { ...config, timeoutMs: Math.min(Math.max(config.timeoutMs, 20000), 60000) };
+  const startedAt = Date.now();
+  try {
+    const res = await callAgent({
+      userText: `${config.persona?.aiName?.trim() || '路遥'}在吗？`,
+      history: [],
+      memories: [],
+      config: probe,
+      options: { memoryInject: false, autoExtract: false, voiceInput: false, voiceOutput: false, handsFree: false },
+    });
+    const cost = ((Date.now() - startedAt) / 1000).toFixed(1);
+    return {
+      ok: true,
+      message: `连接成功（${cost} 秒），Agent 回复：「${res.text.slice(0, 32)}${res.text.length > 32 ? '…' : ''}」`,
+    };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : '测试失败' };
+  }
+}
+
+
+/* ------------------------------------------------------------------ */
+/* 人设分栏：让 AI 根据一句话描述，把内容填进对应分区                    */
+/* ------------------------------------------------------------------ */
+
+const PERSONA_KEYS = ['aiName', 'userName', 'aiPersona', 'userPersona', 'aiStyle'] as const;
+
+const PERSONA_HELPER_PROMPT = `你是一个角色设定整理助手。用户在维护一份「AI 陪伴角色」的人设表，分 5 栏：
+- aiName：AI 的名字（1~8 个字）
+- userName：用户的名字（1~8 个字）
+- aiPersona：AI 的性格与身份（2~4 句，具体、可直接作为设定使用）
+- userPersona：用户的性格与身份（1~3 句）
+- aiStyle：AI 的语言习惯（2~3 句，包括说话方式、句子长短、称呼、口头禅等）
+
+请把用户的新描述与现有设定合并：改写的部分要自然、具体、像人写的设定；没提到、不需要改变的栏位返回空字符串 ""（表示保持原样）。
+如果用户没有写具体描述，就只补全目前空着或过于简略的栏位，不要编造与现有设定冲突的事实。
+只输出一个 JSON 对象，不要代码块、不要任何解释，键固定为：aiName、userName、aiPersona、userPersona、aiStyle。所有值用简体中文。`;
+
+function parseJsonObject(raw: string): Record<string, unknown> | null {
+  let text = raw.trim();
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) text = fence[1].trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1)) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface RefinePersonaParams {
+  config: AgentConfig;
+  current: PersonaFields;
+  /** 用户写的补充说明；可以为空（表示让 AI 补全空白栏） */
+  note: string;
+}
+
+/** 调用当前配置的大模型，返回有变化的栏位（未改动的字段不返回） */
+export async function refinePersona(params: RefinePersonaParams): Promise<Partial<PersonaFields>> {
+  const { config, current, note } = params;
+  if (config.protocol !== 'openai') {
+    throw userError('「AI 补充 / 完善」需要「OpenAI 兼容」协议的大模型，请先在「配置」里切回。');
+  }
+  const base = config.baseUrl.trim().replace(/\/+$/, '');
+  if (!base) throw userError('请先在「配置」里填好大模型的 Base URL 和 Key。');
+  assertHttpUrl(base, 'Base URL');
+  if (!config.apiKey.trim() && !/^https?:\/\/(127\.0\.0\.1|localhost)/i.test(base)) {
+    throw userError('请先在「配置」里填好大模型的 API Key。');
+  }
+  const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
+  const headers: Record<string, string> = {};
+  if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+
+  const userMsg = `现有设定（JSON）：\n${JSON.stringify(current, null, 2)}\n\n用户的新描述：\n${
+    note.trim() || '（用户没有写具体描述，请只补全空白或过简的栏位，已有内容保持不变。）'
+  }`;
+
+  const data = await postJson(
+    url,
+    {
+      model: config.model.trim() || 'glm-4-flash',
+      messages: [
+        { role: 'system', content: PERSONA_HELPER_PROMPT },
+        { role: 'user', content: userMsg },
+      ],
+      stream: false,
+    },
+    headers,
+    Math.min(Math.max(config.timeoutMs || 30000, 15000), 45000),
+  );
+
+  const raw = extractText(data);
+  const obj = parseJsonObject(raw);
+  if (!obj) throw userError('AI 返回的内容不是 JSON，没解析出来。可以再点一次，或换个模型试试。');
+
+  const limits: Record<string, number> = { aiName: 16, userName: 16, aiPersona: 500, userPersona: 500, aiStyle: 500 };
+  const patch: Partial<PersonaFields> = {};
+  for (const key of PERSONA_KEYS) {
+    const value = obj[key];
+    if (typeof value !== 'string') continue;
+    const clean = value.trim().slice(0, limits[key]);
+    if (!clean) continue;
+    if (clean === current[key].trim()) continue;
+    patch[key] = clean;
+  }
+  return patch;
+}
