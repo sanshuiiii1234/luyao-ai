@@ -195,8 +195,16 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
     if (visible && tab === 'log') void loadLogs();
   }, [visible, tab]);
 
+  // 仅当已下载版本高于当前安装版本时才提供「立即安装」，避免把旧包当成可更新包
+  const installablePath =
+    downloadedPath && (!downloadedVersion || compareVersions(downloadedVersion, appVersion) > 0)
+      ? downloadedPath
+      : null;
+
   const renderRelease = (info: ReleaseInfo, canDownload: boolean) => {
     const expanded = expandedTag === info.tag;
+    const readyPath =
+      installablePath && (!downloadedVersion || downloadedVersion === info.version) ? installablePath : null;
     return (
       <View key={info.tag} style={[S.card, { backgroundColor: theme.screen, borderColor: theme.border }]}>
         <TouchableOpacity onPress={() => setExpandedTag(expanded ? '' : info.tag)}>
@@ -221,15 +229,27 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
               {info.body?.trim() || '该版本没有填写更新说明。'}
             </Text>
             {canDownload && info.apkUrl ? (
-              <TouchableOpacity
-                onPress={() => void doDownload(info)}
-                disabled={downloading}
-                style={[S.btn, { backgroundColor: theme.accent, opacity: downloading ? 0.6 : 1 }]}
-              >
-                <Text style={[S.btnText, { color: theme.onAccent }]}>
-                  {downloading ? '正在下载…' : `下载并安装 v${info.version}`}
-                </Text>
-              </TouchableOpacity>
+              readyPath ? (
+                <TouchableOpacity
+                  onPress={() => void doInstall(readyPath)}
+                  disabled={installing}
+                  style={[S.btn, { backgroundColor: theme.accent, opacity: installing ? 0.6 : 1 }]}
+                >
+                  <Text style={[S.btnText, { color: theme.onAccent }]}>
+                    {installing ? '正在拉起安装…' : `已下载 v${info.version}，立即安装`}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => void doDownload(info)}
+                  disabled={downloading}
+                  style={[S.btn, { backgroundColor: theme.accent, opacity: downloading ? 0.6 : 1 }]}
+                >
+                  <Text style={[S.btnText, { color: theme.onAccent }]}>
+                    {downloading ? '正在下载…' : `下载并安装 v${info.version}`}
+                  </Text>
+                </TouchableOpacity>
+              )
             ) : null}
           </View>
         ) : null}
@@ -395,13 +415,13 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
               </TouchableOpacity>
             </View>
           ) : null}
-          {downloadedPath && !downloading ? (
+          {installablePath && !downloading ? (
             <View style={{ marginTop: 10 }}>
               {downloadedVersion ? (
                 <Text style={[S.message, { color: theme.accent }]}>v{downloadedVersion} 已下载完成</Text>
               ) : null}
               <TouchableOpacity
-                onPress={() => void doInstall(downloadedPath)}
+                onPress={() => void doInstall(installablePath)}
                 disabled={installing}
                 style={[S.btn, { backgroundColor: theme.accent, opacity: installing ? 0.6 : 1 }]}
               >

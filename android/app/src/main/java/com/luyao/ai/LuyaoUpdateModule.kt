@@ -85,6 +85,10 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     val speedBps: Long = 0,
   )
 
+  init {
+    UpdateRuntime.attach(ctx.applicationContext)
+  }
+
   @Volatile
   private var dynamicNodesLoaded = false
   private val dynamicDomains = CopyOnWriteArrayList<String>()
@@ -336,6 +340,15 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
       promise.reject("BAD_URL", "下载地址无效")
       return
     }
+    UpdateRuntime.restore(ctx)
+    if (UpdateRuntime.status == UpdateRuntime.STATUS_DONE) {
+      // 同一安装包已经下载完成：直接复用，不再重复下载
+      val done = File(UpdateRuntime.filePath)
+      if (UpdateRuntime.apkUrl == apkUrl && done.isFile && done.length() > 0L) {
+        promise.resolve(true)
+        return
+      }
+    }
     if (UpdateRuntime.status == UpdateRuntime.STATUS_RUNNING) {
       // 已有任务在进行：复用，不重复启动
       promise.resolve(UpdateRuntime.apkUrl == apkUrl)
@@ -369,6 +382,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
   @ReactMethod
   fun getDownloadState(promise: Promise) {
     try {
+      UpdateRuntime.restore(ctx)
       promise.resolve(UpdateRuntime.snapshot())
     } catch (e: Exception) {
       promise.reject("STATE_FAILED", e)
@@ -382,6 +396,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
     if (UpdateRuntime.total <= 0) UpdateRuntime.total = file.length()
     UpdateRuntime.speedBps = 0
     UpdateRuntime.status = UpdateRuntime.STATUS_DONE
+    UpdateRuntime.persist()
   }
 
   private fun markError(message: String) {
@@ -391,6 +406,7 @@ class LuyaoUpdateModule(private val ctx: ReactApplicationContext) : ReactContext
       UpdateRuntime.error = message
       UpdateRuntime.status = UpdateRuntime.STATUS_ERROR
     }
+    UpdateRuntime.persist()
   }
 
   private fun runDownload(apkUrl: String, expectedSize: Double, preferredLabel: String) {

@@ -24,6 +24,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 
     fun installFromNotification(context: Context) {
       val appCtx = context.applicationContext
+      UpdateRuntime.attach(appCtx)
+      UpdateRuntime.restore(appCtx)
       val path = UpdateRuntime.filePath
       val file = File(path)
       if (path.isBlank() || !file.isFile || !file.name.endsWith(".apk", ignoreCase = true)) {

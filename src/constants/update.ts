@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '0.40.1';
+export const APP_VERSION = '0.40.2';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,16 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '0.40.2',
+    date: '2026-12-31',
+    title: 'AI·LuYao v0.40.2',
+    notes: [
+      '修复下载到 100% 后又被要求重新下载：下载完成状态写入本地持久化，进程被回收或重进应用后仍能识别已下载好的安装包，直接显示「立即安装」',
+      '更新页在已下载状态下改为直接提供「已下载，立即安装」，不再重复触发下载；同一安装包不会重复下载',
+      '通知栏点击「立即安装」时也会恢复已下载状态，冷启动进程下同样能正确拉起安装',
+    ],
+  },
   {
     version: '0.40.1',
     date: '2026-12-31',

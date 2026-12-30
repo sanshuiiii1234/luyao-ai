@@ -36,6 +36,8 @@ class LuyaoUpdateService : Service() {
 
   override fun onCreate() {
     super.onCreate()
+    UpdateRuntime.attach(applicationContext)
+    UpdateRuntime.restore(applicationContext)
     createChannel()
   }
 
