@@ -3,7 +3,7 @@
  * 发版：打 tag v0.38.0、上传 APK 到 GitHub Release、更新根目录 notice.json；
  * 用户也可以在「设置 → 检查更新」里改成其它 owner/repo。
  */
-export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/ai-luyao';
+export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
 export const APP_VERSION = '0.37.2';
