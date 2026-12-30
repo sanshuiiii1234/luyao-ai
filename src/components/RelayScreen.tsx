@@ -111,7 +111,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             onChangeText={setDraft}
             placeholder={activePreset?.value || '#D64C77'}
             placeholderTextColor={theme.faint}
-            style={[S.field, { flex: 1, minWidth: 96, borderColor: theme.border, backgroundColor: theme.input, color: theme.ink }]}
+            style={[S.field, { flex: 1, minWidth: Math.round(96 * display.sizeScale), borderColor: theme.border, backgroundColor: theme.input, color: theme.ink }]}
           />
           <TouchableOpacity
             onPress={() => applyHex(normalizeHex(draft, value))}
@@ -275,22 +275,20 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                 <Text numberOfLines={1} style={[S.title, { color: theme.headerInk }]}>AI·LuYao</Text>
                 <TouchableOpacity
                   onPress={() => setShowPersona(true)}
-                  style={[S.badge, { backgroundColor: theme.headerSoft }]}
+                  style={[S.badge, S.headerBadgeShrink, { backgroundColor: theme.headerSoft }]}
                   accessibilityLabel="编辑人设"
                 >
-                  <Text style={[S.badgeText, { color: theme.headerInk }]}>
+                  <Text numberOfLines={1} style={[S.badgeText, { color: theme.headerInk }]}>
                     {`人设 · ${x.agentCfg.persona.aiName.trim() || '路遥'}`}
                   </Text>
                 </TouchableOpacity>
-                {display.compact ? null : (
-                  <TouchableOpacity
-                    onPress={() => { Keyboard.dismiss(); setShowLive(true); }}
-                    style={[S.badge, { backgroundColor: theme.headerSoft }]}
-                    accessibilityLabel="打开 Live 路遥"
-                  >
-                    <Text style={[S.badgeText, { color: theme.headerInk }]}>Live</Text>
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity
+                  onPress={() => { Keyboard.dismiss(); setShowLive(true); }}
+                  style={[S.badge, S.headerLiveBtn, { backgroundColor: theme.headerSoft }]}
+                  accessibilityLabel="打开 Live 路遥"
+                >
+                  <Text style={[S.badgeText, { color: theme.headerInk }]}>Live</Text>
+                </TouchableOpacity>
               </View>
               <View style={[S.led, { backgroundColor: ledColor, borderColor: theme.headerSoft }]} />
               <TouchableOpacity
@@ -318,10 +316,10 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                 <View style={[S.emptyIcon, { backgroundColor: theme.accentSoft }]}>
                   <View style={[S.emptyIconInner, { backgroundColor: theme.accent }]}>
                     <View style={S.emptyWave}>
-                      <View style={[S.emptyBar, { height: 10 }]} />
-                      <View style={[S.emptyBar, { height: 20 }]} />
-                      <View style={[S.emptyBar, { height: 14 }]} />
-                      <View style={[S.emptyBar, { height: 22 }]} />
+                      <View style={[S.emptyBar, { height: Math.round(10 * display.sizeScale) }]} />
+                      <View style={[S.emptyBar, { height: Math.round(20 * display.sizeScale) }]} />
+                      <View style={[S.emptyBar, { height: Math.round(14 * display.sizeScale) }]} />
+                      <View style={[S.emptyBar, { height: Math.round(22 * display.sizeScale) }]} />
                     </View>
                   </View>
                 </View>
@@ -342,10 +340,10 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
                 <View style={[S.emptyIcon, { backgroundColor: theme.accentSoft }]}>
                   <View style={[S.emptyIconInner, { backgroundColor: theme.accent }]}>
                     <View style={S.emptyWave}>
-                      <View style={[S.emptyBar, { height: 10 }]} />
-                      <View style={[S.emptyBar, { height: 20 }]} />
-                      <View style={[S.emptyBar, { height: 14 }]} />
-                      <View style={[S.emptyBar, { height: 22 }]} />
+                      <View style={[S.emptyBar, { height: Math.round(10 * display.sizeScale) }]} />
+                      <View style={[S.emptyBar, { height: Math.round(20 * display.sizeScale) }]} />
+                      <View style={[S.emptyBar, { height: Math.round(14 * display.sizeScale) }]} />
+                      <View style={[S.emptyBar, { height: Math.round(22 * display.sizeScale) }]} />
                     </View>
                   </View>
                 </View>
@@ -796,7 +794,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             </TouchableOpacity>
             <Text style={[S.section, { color: theme.accent }]}>显示适配</Text>
             <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
-              {`当前：${display.shape === 'round' ? '圆形屏幕' : display.shape === 'square' ? '方形屏幕' : '手机竖屏'} · UI ${Math.round(display.sizeScale * 100)}% · 字体 ${Math.round(display.textScale * 100)}%`}
+              {`当前：${display.shape === 'round' ? '圆形屏幕' : display.shape === 'square' ? '方形屏幕' : '手机竖屏'} · 整体缩放 ${Math.round(display.sizeScale * 100)}% · 字体微调 ${Math.round(display.textScale * 100)}%`}
             </Text>
             <View style={S.btnRow}>
               <TouchableOpacity
@@ -815,7 +813,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             <Text style={[S.section, { color: theme.accent }]}>关于与反馈</Text>
             <View style={[S.memRow, { borderColor: theme.border }]}>
               <View style={{ flex: 1 }}>
-                <Text style={[S.note, { color: theme.ink, marginTop: 0 }]}>开发者：山水</Text>
+                <Text style={[S.note, { color: theme.ink, marginTop: 0 }]}>开发者：三水</Text>
                 <Text style={[S.note, { color: theme.faint, marginTop: 2 }]}>AI·LuYao 独立开发与维护</Text>
               </View>
             </View>
@@ -832,7 +830,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
               onPress={() => void Linking.openURL('https://github.com/sanshuiiii1234/luyao-ai').catch(() => {})}
               style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
             >
-              <Text style={[S.ghostText, { color: theme.muted }]}>GitHub：sanshuiiii1234/luyao-ai</Text>
+              <Text style={[S.ghostText, { color: theme.muted }]}>GitHub：https://github.com/sanshuiiii1234/luyao-ai</Text>
             </TouchableOpacity>
             <Text style={[S.section, { color: theme.accent }]}>应用内更新</Text>
             <TouchableOpacity
@@ -847,7 +845,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             >
               <Text style={[S.ghostText, { color: theme.muted }]}>查看更新日志</Text>
             </TouchableOpacity>
-            <Text style={[S.note, { color: theme.faint }]}>安装包版本：v{APP_VERSION} · 不基于小智，模型与语音全部自配</Text>
+            <Text style={[S.note, { color: theme.faint }]}>安装包版本：v{APP_VERSION} · 独立开发与维护，模型与语音全部自配</Text>
               </>
             ) : null}
           </Sheet>
@@ -924,9 +922,11 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 22, borderBottomRightRadius: 22,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  titleBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { fontSize: 17, fontWeight: '700', letterSpacing: 0.2 },
+  titleBox: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { fontSize: 17, fontWeight: '700', letterSpacing: 0.2, flexShrink: 1 },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  headerBadgeShrink: { flexShrink: 1, minWidth: 0 },
+  headerLiveBtn: { flexShrink: 0 },
   badgeText: { fontSize: 10, fontWeight: '600' },
   led: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, marginRight: 4 },
   chip: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },

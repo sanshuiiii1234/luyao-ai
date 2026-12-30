@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '0.39.0';
+export const APP_VERSION = '0.40.0';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -21,6 +21,17 @@ export interface BuiltinReleaseNote {
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
   {
+    version: '0.40.0',
+    date: '2026-12-31',
+    title: 'AI·LuYao v0.40.0',
+    notes: [
+      '移除小智兼容模块（MQTT / Opus / xiaozhi.me OTA 与相关原生通道），项目主体为纯自有实现',
+      '补充 MIT LICENSE 与第三方依赖致谢，明确自有代码与第三方组件边界',
+      '开发者署名统一更正为「三水」，更多页与更新页展示完整 GitHub 下载地址',
+      '缩放改为整体等比缩小：UI 大小与 DPI 联动作用于全部界面元素与文字，放宽缩小范围，小屏/圆屏默认自动缩小适配',
+    ],
+  },
+  {
     version: '0.39.0',
     date: '2026-12-31',
     title: 'AI·LuYao v0.39.0',
@@ -28,7 +39,7 @@ export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
       '修复颜料盘无法调出：改为纯原生调色盘，色相条 + 饱和度/明度面板，拖动实时生效',
       '首次启动新增屏幕适配向导：先确认圆屏/方屏/手机，再实时调节 UI 大小、显示密度（等效 DPI）、字体与圆屏内收',
       '全局 UI 布局优化，支持 UI 缩放与 Wear OS 圆屏/小屏紧凑布局',
-      '更多页与更新页标注开发者山水、QQ 群 762945348 与 GitHub 仓库地址',
+      '更多页与更新页标注开发者三水、QQ 群 762945348 与 GitHub 仓库地址',
     ],
   },
   {

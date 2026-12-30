@@ -5,6 +5,7 @@ import type { Theme } from '../constants/theme';
 import type { PersonaFields } from '../types';
 import type { RelayController } from '../hooks/useRelay';
 import { Sheet } from './Sheet';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   visible: boolean;
@@ -15,6 +16,7 @@ interface Props {
 
 /** 人设面板：AI / 用户名字、性格身份、语言习惯分栏编辑；可由 AI 根据一句话自动补充 */
 export function PersonaSheet({ visible, theme, x, onClose }: Props) {
+  const S = useScaledStyles(styles);
   const [note, setNote] = useState('');
   const p = x.agentCfg.persona;
 
@@ -30,36 +32,36 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
 
   return (
     <Sheet visible={visible} title="路遥 · 人设" theme={theme} onClose={onClose}>
-      <Text style={[styles.intro, { color: theme.faint }]}>
+      <Text style={[S.intro, { color: theme.faint }]}>
         这里的信息会拼成系统提示词发给模型，改完立即生效、只存在本机。名字、性格、说话习惯都可以自己填，也可以让 AI 帮你完善。
       </Text>
 
-      <View style={styles.nameRow}>
+      <View style={S.nameRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>AI 名字</Text>
+          <Text style={[S.label, { color: theme.muted }]}>AI 名字</Text>
           <TextInput
             value={p.aiName}
             onChangeText={set('aiName')}
             placeholder="路遥"
             placeholderTextColor={theme.faint}
             maxLength={16}
-            style={[styles.input, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
+            style={[S.input, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
           />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.label, { color: theme.muted }]}>用户名字</Text>
+          <Text style={[S.label, { color: theme.muted }]}>用户名字</Text>
           <TextInput
             value={p.userName}
             onChangeText={set('userName')}
             placeholder="阿雾"
             placeholderTextColor={theme.faint}
             maxLength={16}
-            style={[styles.input, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
+            style={[S.input, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
           />
         </View>
       </View>
 
-      <Text style={[styles.label, { color: theme.muted }]}>AI 性格 / 身份</Text>
+      <Text style={[S.label, { color: theme.muted }]}>AI 性格 / 身份</Text>
       <TextInput
         value={p.aiPersona}
         onChangeText={set('aiPersona')}
@@ -67,10 +69,10 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
         placeholderTextColor={theme.faint}
         multiline
         maxLength={500}
-        style={[styles.area, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
+        style={[S.area, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
       />
 
-      <Text style={[styles.label, { color: theme.muted }]}>用户性格 / 身份</Text>
+      <Text style={[S.label, { color: theme.muted }]}>用户性格 / 身份</Text>
       <TextInput
         value={p.userPersona}
         onChangeText={set('userPersona')}
@@ -78,10 +80,10 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
         placeholderTextColor={theme.faint}
         multiline
         maxLength={500}
-        style={[styles.area, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
+        style={[S.area, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
       />
 
-      <Text style={[styles.label, { color: theme.muted }]}>AI 语言习惯</Text>
+      <Text style={[S.label, { color: theme.muted }]}>AI 语言习惯</Text>
       <TextInput
         value={p.aiStyle}
         onChangeText={set('aiStyle')}
@@ -89,11 +91,11 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
         placeholderTextColor={theme.faint}
         multiline
         maxLength={500}
-        style={[styles.area, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
+        style={[S.area, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
       />
 
-      <Text style={[styles.section, { color: theme.accent }]}>让 AI 帮你补充 / 完善</Text>
-      <Text style={[styles.note, { color: theme.faint, marginTop: 0 }]}>
+      <Text style={[S.section, { color: theme.accent }]}>让 AI 帮你补充 / 完善</Text>
+      <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
         用一句话描述你想加或想改的内容，比如“她其实叫小满，平时话不多，喜欢听我讲废话；路遥可以更短一点，偶尔叫我小满”。
         点下面的按钮，AI 会把它拆开填进上面五个分区，没提到的分区保持不动。
       </Text>
@@ -104,34 +106,34 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
         placeholderTextColor={theme.faint}
         multiline
         maxLength={300}
-        style={[styles.area, { backgroundColor: theme.screen, borderColor: theme.accent, color: theme.ink, marginTop: 8 }]}
+        style={[S.area, { backgroundColor: theme.screen, borderColor: theme.accent, color: theme.ink, marginTop: 8 }]}
       />
-      <View style={styles.btnRow}>
+      <View style={S.btnRow}>
         <TouchableOpacity
           onPress={() => { void x.runPersonaFill(note); }}
           disabled={x.personaBusy}
           style={[
-            styles.primaryBtn,
+            S.primaryBtn,
             { backgroundColor: theme.accentSoft, borderColor: theme.accent },
             x.personaBusy && { opacity: 0.6 },
           ]}
         >
-          <Text style={[styles.primaryText, { color: theme.accent }]}>
+          <Text style={[S.primaryText, { color: theme.accent }]}>
             {x.personaBusy ? 'AI 正在完善…' : 'AI 补充 / 完善'}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={x.resetPersona}
-          style={[styles.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}
+          style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}
         >
-          <Text style={[styles.ghostText, { color: theme.muted }]}>恢复默认</Text>
+          <Text style={[S.ghostText, { color: theme.muted }]}>恢复默认</Text>
         </TouchableOpacity>
       </View>
       {x.personaMsg ? (
-        <Text style={[styles.note, { color: x.personaMsg.ok ? '#1F8A4C' : theme.danger }]}>{x.personaMsg.message}</Text>
+        <Text style={[S.note, { color: x.personaMsg.ok ? '#1F8A4C' : theme.danger }]}>{x.personaMsg.message}</Text>
       ) : null}
       {!x.apiReady ? (
-        <Text style={[styles.note, { color: theme.faint }]}>AI 补充需要先到「配置」里填好大模型 Key；手动填上面的分区不需要联网。</Text>
+        <Text style={[S.note, { color: theme.faint }]}>AI 补充需要先到「配置」里填好大模型 Key；手动填上面的分区不需要联网。</Text>
       ) : null}
     </Sheet>
   );

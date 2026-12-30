@@ -12,13 +12,12 @@ interface Props {
   mode: 'demo' | 'agent';
   memoryCount: number;
   statusText?: string;
-  onOpenXiaozhi?: () => void;
   onOpenCamera: () => void;
   onOpenMemory: () => void;
   onOpenSettings: () => void;
 }
 
-export function DeviceHeader({ theme, state, mode, memoryCount, statusText, onOpenXiaozhi, onOpenCamera, onOpenMemory, onOpenSettings }: Props) {
+export function DeviceHeader({ theme, state, mode, memoryCount, statusText, onOpenCamera, onOpenMemory, onOpenSettings }: Props) {
   const S = useScaledStyles(styles);
   const blink = useRef(new Animated.Value(1)).current;
   const pulse = useRef(new Animated.Value(0.55)).current;
@@ -74,15 +73,6 @@ export function DeviceHeader({ theme, state, mode, memoryCount, statusText, onOp
 
         <Animated.View style={[S.led, { backgroundColor: ledColor, opacity: ledActive ? pulse : 0.6 }]} />
 
-        {onOpenXiaozhi ? (
-          <TouchableOpacity
-            style={[S.chip, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
-            onPress={onOpenXiaozhi}
-            accessibilityLabel="小智模式"
-          >
-            <Text style={[S.chipText, { color: theme.accent }]}>小智</Text>
-          </TouchableOpacity>
-        ) : null}
         <TouchableOpacity style={[S.chip, { borderColor: theme.border }]} onPress={onOpenCamera} accessibilityLabel="让她看一眼">
           <Text style={[S.chipText, { color: theme.muted }]}>看一眼</Text>
         </TouchableOpacity>

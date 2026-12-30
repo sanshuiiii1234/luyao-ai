@@ -1,10 +1,10 @@
 {
   "notices": [
     {
-      "id": "2026-12-31-v0.39.0-adaptation",
-      "title": "AI·LuYao v0.39.0 适配升级",
-      "body": "修复颜料盘无法调出；首次启动新增屏幕适配向导（圆屏/方屏/手机 + UI 大小与显示密度调节），全局布局支持缩放并适配 Wear OS 圆屏/小屏。\n\n开发者：山水 · 更新反馈群 QQ 762945348 · GitHub：sanshuiiii1234/luyao-ai。点「前往更新」安装新版。",
-      "min_app_version": "0.39.0",
+      "id": "2026-12-31-v0.40.0-clean-and-scale",
+      "title": "AI·LuYao v0.40.0 纯净版与整体缩放适配",
+      "body": "移除小智兼容模块，工程主体为纯自有实现；补充 MIT LICENSE 与第三方依赖致谢；缩放改为整体等比缩小，放宽缩小范围，手表/圆屏等小屏默认自动缩小适配。\n\n开发者：三水 · 更新反馈群 QQ 762945348 · GitHub：https://github.com/sanshuiiii1234/luyao-ai。点「前往更新」安装新版。",
+      "min_app_version": "0.40.0",
       "action": "update",
       "action_url": ""
     }

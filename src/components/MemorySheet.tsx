@@ -3,6 +3,7 @@ import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import type { MemoryItem } from '../types';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   theme: Theme;
@@ -18,6 +19,7 @@ const SOURCE_LABEL: Record<MemoryItem['source'], string> = {
 };
 
 export function MemorySheet({ theme, memories, onAdd, onRemove }: Props) {
+  const S = useScaledStyles(styles);
   const [draft, setDraft] = useState('');
 
   const submit = () => {
@@ -28,34 +30,34 @@ export function MemorySheet({ theme, memories, onAdd, onRemove }: Props) {
 
   return (
     <View>
-      <Text style={[styles.lead, { color: theme.muted }]}>
+      <Text style={[S.lead, { color: theme.muted }]}>
         记忆只保存在这台设备上。显性实体（人名、约定、偏好）与隐性情绪状态会一起参与检索。
       </Text>
-      <View style={[styles.addRow, { borderColor: theme.border }]}>
+      <View style={[S.addRow, { borderColor: theme.border }]}>
         <TextInput
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={submit}
           placeholder="手动记下一件关于阿雾的事…"
           placeholderTextColor={theme.faint}
-          style={[styles.input, { color: theme.ink }]}
+          style={[S.input, { color: theme.ink }]}
         />
-        <TouchableOpacity onPress={submit} style={[styles.addBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}>
-          <Text style={[styles.addText, { color: theme.accent }]}>记住</Text>
+        <TouchableOpacity onPress={submit} style={[S.addBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}>
+          <Text style={[S.addText, { color: theme.accent }]}>记住</Text>
         </TouchableOpacity>
       </View>
       {memories.length === 0 ? (
-        <Text style={[styles.empty, { color: theme.faint }]}>还没有记忆。也可以开启自动抽取，让 Agent 用 [[记忆]] 标记主动沉淀。</Text>
+        <Text style={[S.empty, { color: theme.faint }]}>还没有记忆。也可以开启自动抽取，让 Agent 用 [[记忆]] 标记主动沉淀。</Text>
       ) : (
         memories.slice().reverse().map((m) => (
-          <View key={m.id} style={[styles.item, { backgroundColor: theme.input, borderColor: theme.border }]}>
-            <Text style={[styles.itemText, { color: theme.ink }]}>{m.text}</Text>
-            <View style={styles.metaRow}>
-              <Text style={[styles.meta, { color: theme.accent }]}>
+          <View key={m.id} style={[S.item, { backgroundColor: theme.input, borderColor: theme.border }]}>
+            <Text style={[S.itemText, { color: theme.ink }]}>{m.text}</Text>
+            <View style={S.metaRow}>
+              <Text style={[S.meta, { color: theme.accent }]}>
                 {m.kind === 'emotion' ? '隐性情绪' : '显性实体'} · {SOURCE_LABEL[m.source]}
               </Text>
               <TouchableOpacity onPress={() => onRemove(m.id)}>
-                <Text style={[styles.del, { color: theme.danger }]}>删除</Text>
+                <Text style={[S.del, { color: theme.danger }]}>删除</Text>
               </TouchableOpacity>
             </View>
           </View>

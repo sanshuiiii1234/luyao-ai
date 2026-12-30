@@ -3,6 +3,7 @@ import { StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import { DEMO_SCENARIOS } from '../data/demos';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   theme: Theme;
@@ -13,15 +14,16 @@ interface Props {
 }
 
 export function DemoSheet({ theme, selectedId, memoryOn, onToggleMemory, onLoad }: Props) {
+  const S = useScaledStyles(styles);
   return (
     <View>
-      <Text style={[styles.lead, { color: theme.muted }]}>
+      <Text style={[S.lead, { color: theme.muted }]}>
         切换「记住这件事」，再载入同一情境并说下一句，就能对比路遥是否记得刚才说过的话。
       </Text>
-      <View style={[styles.toggleRow, { backgroundColor: theme.input, borderColor: theme.border }]}>
+      <View style={[S.toggleRow, { backgroundColor: theme.input, borderColor: theme.border }]}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.toggleTitle, { color: theme.ink }]}>在示例中记住这件事</Text>
-          <Text style={[styles.toggleSub, { color: theme.faint }]}>写入本地记忆，影响下一句回复</Text>
+          <Text style={[S.toggleTitle, { color: theme.ink }]}>在示例中记住这件事</Text>
+          <Text style={[S.toggleSub, { color: theme.faint }]}>写入本地记忆，影响下一句回复</Text>
         </View>
         <Switch value={memoryOn} onValueChange={onToggleMemory} trackColor={{ true: theme.accent, false: theme.border }} thumbColor="#FFFFFF" />
       </View>
@@ -31,12 +33,12 @@ export function DemoSheet({ theme, selectedId, memoryOn, onToggleMemory, onLoad 
           <TouchableOpacity
             key={s.id}
             onPress={() => onLoad(s.id, memoryOn)}
-            style={[styles.card, { backgroundColor: theme.input, borderColor: selected ? theme.accent : theme.border, borderWidth: selected ? 1.5 : 1 }]}
+            style={[S.card, { backgroundColor: theme.input, borderColor: selected ? theme.accent : theme.border, borderWidth: selected ? 1.5 : 1 }]}
           >
-            <Text style={[styles.cardTitle, { color: theme.ink }]}>{s.title}</Text>
-            <Text style={[styles.cardSub, { color: theme.muted }]}>{s.subtitle}</Text>
-            <Text style={[styles.cardMemory, { color: theme.accent }]}>记忆：{s.memory}</Text>
-            <Text style={[styles.cardAction, { color: theme.accent }]}>载入并说「{s.followUp}」 →</Text>
+            <Text style={[S.cardTitle, { color: theme.ink }]}>{s.title}</Text>
+            <Text style={[S.cardSub, { color: theme.muted }]}>{s.subtitle}</Text>
+            <Text style={[S.cardMemory, { color: theme.accent }]}>记忆：{s.memory}</Text>
+            <Text style={[S.cardAction, { color: theme.accent }]}>载入并说「{s.followUp}」 →</Text>
           </TouchableOpacity>
         );
       })}

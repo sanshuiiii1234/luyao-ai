@@ -14,6 +14,7 @@ import {
 } from '../services/live2d';
 import { Sheet } from './Sheet';
 import { TalkButton } from './TalkButton';
+import { useScaledStyles } from '../constants/display';
 
 // react-native-webview 的 props 类型是 iOS/Android/Windows 三份取交集，在 TS 6 下会收缩成 never，这里放宽成通用组件
 const WebView = RNWebView as unknown as React.ForwardRefExoticComponent<any>;
@@ -35,6 +36,7 @@ interface Props {
 
 /** 说话时在形象下方跳动的声波条 */
 function SpeakBars({ theme }: { theme: Theme }) {
+  const S = useScaledStyles(styles);
   const vals = useRef([0, 1, 2, 3, 4].map(() => new Animated.Value(0.4))).current;
   useEffect(() => {
     const loops = vals.map((v, i) => Animated.loop(Animated.sequence([
@@ -45,11 +47,11 @@ function SpeakBars({ theme }: { theme: Theme }) {
     return () => loops.forEach((l) => l.stop());
   }, [vals]);
   return (
-    <View style={styles.bars} pointerEvents="none">
+    <View style={S.bars} pointerEvents="none">
       {vals.map((v, i) => (
         <Animated.View
           key={i}
-          style={[styles.bar, { backgroundColor: theme.accent, transform: [{ scaleY: v }] }]}
+          style={[S.bar, { backgroundColor: theme.accent, transform: [{ scaleY: v }] }]}
         />
       ))}
     </View>
@@ -64,6 +66,7 @@ type Live2dStatus = 'idle' | 'loading' | 'ready' | 'error';
  * 全部收进「设置」面板，让 Live2D 模型占满整个画面。
  */
 export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onCloseSettings, onClose }: Props) {
+  const S = useScaledStyles(styles);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [modelInfo, setModelInfo] = useState<Live2dInfo | null>(null);
   const [liveMode, setLiveMode] = useState<'live2d' | 'image'>('image');
@@ -294,48 +297,48 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
   });
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.bg }]}>
-      <View pointerEvents="none" style={[styles.blob, styles.blobTop, { backgroundColor: theme.header }]} />
-      <View pointerEvents="none" style={[styles.blob, styles.blobBottom, { backgroundColor: theme.accentSoft }]} />
+    <View style={[S.root, { backgroundColor: theme.bg }]}>
+      <View pointerEvents="none" style={[S.blob, S.blobTop, { backgroundColor: theme.header }]} />
+      <View pointerEvents="none" style={[S.blob, S.blobBottom, { backgroundColor: theme.accentSoft }]} />
 
-      <View style={[styles.topBar, { paddingTop: 10 + TOP_INSET }]}>
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: theme.ink }]}>Live · {aiName}</Text>
-          <View style={[styles.statePill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
-            <Text style={[styles.stateText, { color: theme.accent }]}>{stateLabel}</Text>
+      <View style={[S.topBar, { paddingTop: 10 + TOP_INSET }]}>
+        <View style={S.titleRow}>
+          <Text style={[S.title, { color: theme.ink }]}>Live · {aiName}</Text>
+          <View style={[S.statePill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={[S.stateDot, { backgroundColor: stateColor }]} />
+            <Text style={[S.stateText, { color: theme.accent }]}>{stateLabel}</Text>
           </View>
         </View>
-        <View style={styles.topActions}>
+        <View style={S.topActions}>
           <TouchableOpacity
             onPress={onOpenSettings}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={[styles.topBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
+            style={[S.topBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }]}
             accessibilityLabel="Live 形象设置"
           >
-            <Text style={[styles.topBtnText, { color: theme.accent }]}>设置</Text>
+            <Text style={[S.topBtnText, { color: theme.accent }]}>设置</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={onClose}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={[styles.topBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
+            style={[S.topBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
             accessibilityLabel="收起 Live 路遥"
           >
-            <Text style={[styles.topBtnText, { color: theme.muted }]}>收起</Text>
+            <Text style={[S.topBtnText, { color: theme.muted }]}>收起</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      <View style={styles.stageArea}>
+      <View style={S.stageArea}>
         {useLive2d ? (
-          <View style={styles.l2dStage} pointerEvents="box-none">
+          <View style={S.l2dStage} pointerEvents="box-none">
             {/* Live2D 只做展示、不需要点按：整块不接收触摸，避免 WebView 抢走手势导致「收起」和返回失效 */}
-            <View style={styles.l2dWebBox} pointerEvents="none">
+            <View style={S.l2dWebBox} pointerEvents="none">
               <WebView
                 ref={webRef}
                 source={{ uri: LIVE2D_PAGE }}
-                style={styles.l2dWeb}
-                containerStyle={styles.l2dWebContainer}
+                style={S.l2dWeb}
+                containerStyle={S.l2dWebContainer}
                 originWhitelist={['*']}
                 allowFileAccess
                 allowFileAccessFromFileURLs
@@ -360,28 +363,28 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
               />
             </View>
             {l2dStatus !== 'ready' ? (
-              <View style={styles.l2dOverlay} pointerEvents="none">
-                <Text style={[styles.l2dOverlayText, { color: l2dStatus === 'error' ? theme.danger : theme.muted }]}>
+              <View style={S.l2dOverlay} pointerEvents="none">
+                <Text style={[S.l2dOverlayText, { color: l2dStatus === 'error' ? theme.danger : theme.muted }]}>
                   {l2dStatus === 'error' ? `模型没能显示：${l2dMessage || '未知错误'}` : '正在加载 Live2D 模型…'}
                 </Text>
               </View>
             ) : null}
           </View>
         ) : (
-          <View style={styles.stageWrap}>
-            <View style={[styles.ringBase, { backgroundColor: theme.accentSoft }]} pointerEvents="none" />
-            <Animated.View style={[styles.ring, { borderColor: theme.accent }, ringStyle(ringA)]} pointerEvents="none" />
-            <Animated.View style={[styles.ring, { borderColor: theme.accent }, ringStyle(ringB)]} pointerEvents="none" />
+          <View style={S.stageWrap}>
+            <View style={[S.ringBase, { backgroundColor: theme.accentSoft }]} pointerEvents="none" />
+            <Animated.View style={[S.ring, { borderColor: theme.accent }, ringStyle(ringA)]} pointerEvents="none" />
+            <Animated.View style={[S.ring, { borderColor: theme.accent }, ringStyle(ringB)]} pointerEvents="none" />
             <Animated.View
               style={[
-                styles.charCard,
+                S.charCard,
                 { borderColor: theme.surface, backgroundColor: avatarUri ? theme.accentSoft : theme.surface },
                 charStyle,
               ]}
             >
               <Image
                 source={avatarUri ? { uri: avatarUri } : DEFAULT_AVATAR}
-                style={styles.charImg}
+                style={S.charImg}
                 resizeMode={avatarUri ? 'contain' : 'cover'}
               />
             </Animated.View>
@@ -389,16 +392,16 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
           </View>
         )}
 
-        <View style={[styles.bubble, { backgroundColor: theme.surface, borderColor: theme.border }]} pointerEvents="none">
-          <Text style={[styles.bubbleText, { color: theme.ink }]} numberOfLines={2}>{bubbleText}</Text>
+        <View style={[S.bubble, { backgroundColor: theme.surface, borderColor: theme.border }]} pointerEvents="none">
+          <Text style={[S.bubbleText, { color: theme.ink }]} numberOfLines={2}>{bubbleText}</Text>
         </View>
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.bottomBar, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
-          {x.notice ? <Text style={[styles.hint, { color: theme.danger }]}>{x.notice}</Text> : null}
+        <View style={[S.bottomBar, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+          {x.notice ? <Text style={[S.hint, { color: theme.danger }]}>{x.notice}</Text> : null}
           {typing ? (
-            <View style={styles.talkRow}>
+            <View style={S.talkRow}>
               <TextInput
                 ref={liveInputRef}
                 value={input}
@@ -409,19 +412,19 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
                 maxLength={500}
                 returnKeyType="send"
                 onSubmitEditing={sendLiveText}
-                style={[styles.liveInput, { backgroundColor: theme.input, color: theme.ink, borderColor: theme.border }]}
+                style={[S.liveInput, { backgroundColor: theme.input, color: theme.ink, borderColor: theme.border }]}
               />
               <TouchableOpacity
                 onPress={sendLiveText}
                 disabled={!input.trim() || !x.apiReady}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                style={[styles.liveSend, { borderColor: theme.accent, backgroundColor: input.trim() && x.apiReady ? theme.accentSoft : theme.screen }]}
+                style={[S.liveSend, { borderColor: theme.accent, backgroundColor: input.trim() && x.apiReady ? theme.accentSoft : theme.screen }]}
               >
-                <Text style={[styles.liveSendText, { color: input.trim() && x.apiReady ? theme.accent : theme.faint }]}>发送</Text>
+                <Text style={[S.liveSendText, { color: input.trim() && x.apiReady ? theme.accent : theme.faint }]}>发送</Text>
               </TouchableOpacity>
             </View>
           ) : (
-            <View style={styles.talkRow}>
+            <View style={S.talkRow}>
               <TalkButton
                 theme={theme}
                 recording={listening}
@@ -438,10 +441,10 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
               if (next) setTimeout(() => liveInputRef.current?.focus(), 120);
               else Keyboard.dismiss();
             }}
-            style={[styles.modePill, { borderColor: theme.border, backgroundColor: theme.screen }]}
+            style={[S.modePill, { borderColor: theme.border, backgroundColor: theme.screen }]}
             accessibilityLabel={typing ? '切换到按住说话' : '切换到打字输入'}
           >
-            <Text style={[styles.modePillText, { color: theme.accent }]}>{typing ? '语音' : '键盘'}</Text>
+            <Text style={[S.modePillText, { color: theme.accent }]}>{typing ? '语音' : '键盘'}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -449,74 +452,74 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
       <Sheet visible={showSettings} modal title="Live 形象设置" theme={theme} onClose={onCloseSettings}>
         {useLive2d || avatarUri ? (
           <>
-            <Text style={[styles.section, { color: theme.accent }]}>当前形象</Text>
-            <View style={styles.settingsRow}>
+            <Text style={[S.section, { color: theme.accent }]}>当前形象</Text>
+            <View style={S.settingsRow}>
               <TouchableOpacity
                 onPress={() => { void switchMode('live2d'); }}
                 disabled={!modelInfo}
-                style={[styles.actionBtn, { borderColor: useLive2d ? theme.accent : theme.border, backgroundColor: useLive2d ? theme.accentSoft : theme.screen }, !modelInfo && { opacity: 0.5 }]}
+                style={[S.actionBtn, { borderColor: useLive2d ? theme.accent : theme.border, backgroundColor: useLive2d ? theme.accentSoft : theme.screen }, !modelInfo && { opacity: 0.5 }]}
               >
-                <Text style={[styles.actionText, { color: useLive2d ? theme.accent : theme.muted }]}>Live2D 模型</Text>
+                <Text style={[S.actionText, { color: useLive2d ? theme.accent : theme.muted }]}>Live2D 模型</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => { void switchMode('image'); }}
-                style={[styles.actionBtn, { borderColor: !useLive2d ? theme.accent : theme.border, backgroundColor: !useLive2d ? theme.accentSoft : theme.screen }]}
+                style={[S.actionBtn, { borderColor: !useLive2d ? theme.accent : theme.border, backgroundColor: !useLive2d ? theme.accentSoft : theme.screen }]}
               >
-                <Text style={[styles.actionText, { color: !useLive2d ? theme.accent : theme.muted }]}>图片形象</Text>
+                <Text style={[S.actionText, { color: !useLive2d ? theme.accent : theme.muted }]}>图片形象</Text>
               </TouchableOpacity>
             </View>
           </>
         ) : null}
 
-        <Text style={[styles.section, { color: theme.accent }]}>更换 Live2D 模型（Cubism 3/4）</Text>
+        <Text style={[S.section, { color: theme.accent }]}>更换 Live2D 模型（Cubism 3/4）</Text>
         {l2dSupported ? (
-          <View style={styles.settingsRow}>
+          <View style={S.settingsRow}>
             <TouchableOpacity
               onPress={() => { void importModel('zip'); }}
               disabled={!!busy}
-              style={[styles.actionBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }, !!busy && { opacity: 0.6 }]}
+              style={[S.actionBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }, !!busy && { opacity: 0.6 }]}
             >
-              <Text style={[styles.actionText, { color: theme.accent }]}>{busy === 'zip' ? '导入中…' : '导入模型 zip'}</Text>
+              <Text style={[S.actionText, { color: theme.accent }]}>{busy === 'zip' ? '导入中…' : '导入模型 zip'}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => { void importModel('folder'); }}
               disabled={!!busy}
-              style={[styles.actionBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }, !!busy && { opacity: 0.6 }]}
+              style={[S.actionBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }, !!busy && { opacity: 0.6 }]}
             >
-              <Text style={[styles.actionText, { color: theme.accent }]}>{busy === 'folder' ? '读取中…' : '选模型文件夹'}</Text>
+              <Text style={[S.actionText, { color: theme.accent }]}>{busy === 'folder' ? '读取中…' : '选模型文件夹'}</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <Text style={[styles.note, { color: theme.faint }]}>Live2D 模型仅 Android 安装版支持。</Text>
+          <Text style={[S.note, { color: theme.faint }]}>Live2D 模型仅 Android 安装版支持。</Text>
         )}
         {modelInfo && l2dStatus === 'error' ? (
-          <Text style={[styles.note, { color: theme.danger }]}>{l2dMessage || '模型加载失败'}</Text>
+          <Text style={[S.note, { color: theme.danger }]}>{l2dMessage || '模型加载失败'}</Text>
         ) : null}
 
-        <Text style={[styles.section, { color: theme.accent }]}>图片形象</Text>
-        <View style={styles.settingsRow}>
+        <Text style={[S.section, { color: theme.accent }]}>图片形象</Text>
+        <View style={S.settingsRow}>
           <TouchableOpacity
             onPress={() => { void onPickImage(); }}
             disabled={!!busy}
-            style={[styles.actionBtn, { borderColor: theme.border, backgroundColor: theme.screen }, !!busy && { opacity: 0.6 }]}
+            style={[S.actionBtn, { borderColor: theme.border, backgroundColor: theme.screen }, !!busy && { opacity: 0.6 }]}
           >
-            <Text style={[styles.actionText, { color: theme.muted }]}>{busy === 'image' ? '读取中…' : '上传图片形象'}</Text>
+            <Text style={[S.actionText, { color: theme.muted }]}>{busy === 'image' ? '读取中…' : '上传图片形象'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { void onReset(); }}
             disabled={!!busy || (!avatarUri && !modelInfo)}
             style={[
-              styles.actionBtn,
+              S.actionBtn,
               { borderColor: theme.border, backgroundColor: theme.screen },
               (!!busy || (!avatarUri && !modelInfo)) && { opacity: 0.5 },
             ]}
           >
-            <Text style={[styles.actionText, { color: theme.muted }]}>{busy === 'reset' ? '处理中…' : '恢复默认'}</Text>
+            <Text style={[S.actionText, { color: theme.muted }]}>{busy === 'reset' ? '处理中…' : '恢复默认'}</Text>
           </TouchableOpacity>
         </View>
 
-        {hint ? <Text style={[styles.note, { color: theme.accent }]}>{hint}</Text> : null}
-        <Text style={[styles.note, { color: theme.faint }]}>
+        {hint ? <Text style={[S.note, { color: theme.accent }]}>{hint}</Text> : null}
+        <Text style={[S.note, { color: theme.faint }]}>
           已内置「小桃」Live2D 模型，打开 Live 路遥即可直接显示；导入自己的模型会覆盖它。导入时把含 .model3.json、.moc3 和贴图文件夹的整个模型文件夹打包成 zip，或直接选文件夹；不做视线跟随和点击互动。图片支持 PNG / JPG / WebP，透明底 PNG 效果最好。
         </Text>
       </Sheet>

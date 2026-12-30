@@ -2,6 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 interface Props {
   /** 当前颜色 HEX，如 #D64C77 */
@@ -59,6 +60,7 @@ export function hexToHsv(hex: string): [number, number, number] {
  * 避免部分机型 WebView 白屏导致「调不出颜料盘」。
  */
 export function ColorWheel({ value, onChange, theme, height }: Props) {
+  const S = useScaledStyles(styles);
   const { width } = useWindowDimensions();
   const panelWidth = Math.min(280, Math.max(180, width - 72));
   const panelHeight = height ? Math.max(110, height - 96) : 140;
@@ -127,11 +129,11 @@ export function ColorWheel({ value, onChange, theme, height }: Props) {
   );
 
   return (
-    <View style={[styles.wrap, { width: panelWidth }]}>
+    <View style={[S.wrap, { width: panelWidth }]}>
       <View
         ref={svRef}
         {...svPan.panHandlers}
-        style={[styles.svPanel, { width: panelWidth, height: panelHeight, backgroundColor: hueColor }]}
+        style={[S.svPanel, { width: panelWidth, height: panelHeight, backgroundColor: hueColor }]}
       >
         {Array.from({ length: SV_GRADIENT_STEPS }, (_, i) => (
           <View
@@ -168,7 +170,7 @@ export function ColorWheel({ value, onChange, theme, height }: Props) {
       <View
         ref={hueRef}
         {...huePan.panHandlers}
-        style={[styles.hueBar, { width: panelWidth }]}
+        style={[S.hueBar, { width: panelWidth }]}
       >
         {hueBlocks.map((c, i) => (
           <View key={i} style={{ flex: 1, backgroundColor: c }} />
@@ -183,10 +185,10 @@ export function ColorWheel({ value, onChange, theme, height }: Props) {
         />
       </View>
 
-      <View style={styles.previewRow}>
-        <View style={[styles.chip, { backgroundColor: currentHex }]} />
-        <Text style={[styles.hexText, { color: theme?.muted || '#8A6A75' }]}>{currentHex}</Text>
-        <Text style={[styles.hint, { color: theme?.faint || '#8A6A75' }]}>拖动选色</Text>
+      <View style={S.previewRow}>
+        <View style={[S.chip, { backgroundColor: currentHex }]} />
+        <Text style={[S.hexText, { color: theme?.muted || '#8A6A75' }]}>{currentHex}</Text>
+        <Text style={[S.hint, { color: theme?.faint || '#8A6A75' }]}>拖动选色</Text>
       </View>
     </View>
   );

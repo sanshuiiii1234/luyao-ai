@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Linking, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import { Sheet } from './Sheet';
 import type { Theme } from '../constants/theme';
@@ -226,8 +226,14 @@ export function UpdateSheet({ visible, theme, onClose, initialTab = 'update', on
               更新走官方 GitHub Releases，自动测速挑选最快镜像，并支持多线路并行分段下载。
             </Text>
             <Text style={[S.note, { color: theme.faint }]}>
-              开发者：山水 · 更新反馈群：QQ 762945348 · GitHub：sanshuiiii1234/luyao-ai
+              开发者：三水 · 更新反馈群：QQ 762945348
             </Text>
+            <TouchableOpacity
+              onPress={() => void Linking.openURL('https://github.com/sanshuiiii1234/luyao-ai').catch(() => {})}
+              style={[S.repoBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}
+            >
+              <Text style={[S.repoText, { color: theme.accent }]}>GitHub：https://github.com/sanshuiiii1234/luyao-ai</Text>
+            </TouchableOpacity>
           </View>
 
           <View style={[S.toggleRow, { borderColor: theme.border, backgroundColor: theme.screen }]}>
@@ -402,4 +408,6 @@ const styles = StyleSheet.create({
   mirrorWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   mirrorChip: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
   mirrorText: { fontSize: 10, fontWeight: '600' },
+  repoBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, marginTop: 6 },
+  repoText: { fontSize: 10, fontWeight: '600' },
 });

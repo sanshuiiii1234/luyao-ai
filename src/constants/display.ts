@@ -20,9 +20,9 @@ export interface DisplayPrefs {
   shape: ShapeChoice;
   /** 自动检测到的形状 */
   detected: ScreenShape;
-  /** UI 大小 0.75 ~ 1.40 */
+  /** UI 大小 0.55 ~ 1.30，整体缩小以适配小屏/圆屏 */
   uiScale: number;
-  /** 显示密度（等效应用内 DPI）0.85 ~ 1.20 */
+  /** 显示密度（等效应用内 DPI）0.75 ~ 1.20，与 UI 大小共同构成整体缩放 */
   densityScale: number;
   /** 字体大小 0.85 ~ 1.30 */
   fontScale: number;
@@ -96,14 +96,19 @@ export function effectiveShape(prefs: DisplayPrefs): ScreenShape {
   return prefs.shape === 'auto' ? prefs.detected : prefs.shape;
 }
 
-/** UI 尺寸总缩放 = UI 大小 × 显示密度 */
+/** 整体缩放系数 = UI 大小 × 显示密度，同时作用于尺寸、间距与文字，用于整体缩小适配屏幕 */
 export function sizeScaleOf(prefs: DisplayPrefs): number {
   return prefs.uiScale * prefs.densityScale;
 }
 
-/** 字体缩放 = 字体大小 × 显示密度 */
+/** 字体微调（仅作用于 Txt 文字，避免与整体缩放重复相乘） */
 export function textScaleOf(prefs: DisplayPrefs): number {
-  return prefs.fontScale * prefs.densityScale;
+  return prefs.fontScale;
+}
+
+/** 向导自身的可操作缩放：跟随整体缩小但不低于 0.75，保证滑块仍可操作 */
+export function wizardScaleOf(sizeScale: number): number {
+  return Math.max(0.75, Math.min(1, sizeScale));
 }
 
 export function roundInsetOf(prefs: DisplayPrefs): number {
@@ -123,15 +128,20 @@ export async function loadDisplayPrefs(): Promise<DisplayPrefs> {
   } catch {
     // 忽略存储异常
   }
+  const detected = shapeOfDevice(d);
+  const firstRun = saved.initialized !== true && saved.uiScale === undefined;
+  // 首次运行在手表/小屏上默认整体缩小，避免内容溢出；已有用户保持原设置
+  const defaultUiScale = firstRun && detected !== 'phone' ? 0.75 : 1;
+  const defaultDensityScale = firstRun && detected !== 'phone' ? 0.85 : 1;
   return {
     initialized: saved.initialized === true,
     shape: (['auto', 'round', 'square', 'phone'] as const).includes(saved.shape as ShapeChoice)
       ? saved.shape as ShapeChoice : 'auto',
-    detected: shapeOfDevice(d),
-    uiScale: clamp(saved.uiScale, 0.75, 1.4, 1),
-    densityScale: clamp(saved.densityScale, 0.85, 1.2, 1),
+    detected,
+    uiScale: clamp(saved.uiScale, 0.55, 1.3, defaultUiScale),
+    densityScale: clamp(saved.densityScale, 0.75, 1.2, defaultDensityScale),
     fontScale: clamp(saved.fontScale, 0.85, 1.3, 1),
-    roundInset: clamp(saved.roundInset, 0, 48, 22),
+    roundInset: clamp(saved.roundInset, 0, 48, detected === 'round' ? 22 : 12),
   };
 }
 
@@ -190,8 +200,9 @@ export const DisplayContext = createContext<DisplayContextValue>({
 
 export const useDisplay = (): DisplayContextValue => useContext(DisplayContext);
 
-/** 在当前 UI 缩放下使用一套样式 */
-export function useScaledStyles<T extends Record<string, any>>(styles: T): T {
+/** 在当前 UI 缩放下使用一套样式；可传入自定义系数（如向导自身的可操作缩放） */
+export function useScaledStyles<T extends Record<string, any>>(styles: T, factorOverride?: number): T {
   const { sizeScale } = useDisplay();
-  return React.useMemo(() => scaleStyles(styles, sizeScale), [styles, sizeScale]);
+  const factor = factorOverride ?? sizeScale;
+  return React.useMemo(() => scaleStyles(styles, factor), [styles, factor]);
 }

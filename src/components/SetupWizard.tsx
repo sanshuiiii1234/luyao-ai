@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, PanResponder, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import type { Theme } from '../constants/theme';
-import type { DisplayPrefs, ScreenShape } from '../constants/display';
+import { useScaledStyles, wizardScaleOf, type DisplayPrefs, type ScreenShape } from '../constants/display';
 
 interface Props {
   visible: boolean;
@@ -20,21 +20,26 @@ const SHAPES: { key: ScreenShape; label: string; desc: string }[] = [
   { key: 'phone', label: '手机竖屏', desc: '常规手机 / 平板' },
 ];
 
-function ShapeIcon({ shape, active, theme }: { shape: ScreenShape; active: boolean; theme: Theme }) {
+/** 小屏/圆屏的整体缩放推荐值 */
+function recommendedScale(shape: ScreenShape): { uiScale: number; densityScale: number } {
+  return shape === 'phone' ? { uiScale: 1, densityScale: 1 } : { uiScale: 0.75, densityScale: 0.85 };
+}
+
+function ShapeIcon({ shape, active, theme, S }: { shape: ScreenShape; active: boolean; theme: Theme; S: any }) {
   const color = active ? theme.accent : theme.faint;
-  const size = 44;
+  const size = 44 * (S.iconBox?.width ? S.iconBox.width / 44 : 1);
   return (
-    <View style={[styles.iconBox, { width: size, height: size, borderRadius: shape === 'round' ? size / 2 : 11, borderColor: color, borderWidth: 2 }]}>
-      <View style={[styles.iconDot, { backgroundColor: color }]} />
+    <View style={[S.iconBox, { width: size, height: size, borderRadius: shape === 'round' ? size / 2 : 11, borderColor: color, borderWidth: 2 }]}>
+      <View style={[S.iconDot, { backgroundColor: color }]} />
     </View>
   );
 }
 
 function Slider({
-  label, hint, value, min, max, step, theme, onChange,
+  label, hint, value, min, max, step, theme, S, onChange,
 }: {
   label: string; hint: string; value: number; min: number; max: number; step: number;
-  theme: Theme; onChange: (v: number) => void;
+  theme: Theme; S: any; onChange: (v: number) => void;
 }) {
   const trackRef = useRef<any>(null);
   const clampStep = (raw: number) => {
@@ -63,29 +68,29 @@ function Slider({
   ).current;
   const pct = ((value - min) / (max - min)) * 100;
   return (
-    <View style={styles.sliderBlock}>
-      <View style={styles.rowBetween}>
-        <Text style={[styles.sliderLabel, { color: theme.ink }]}>{label}</Text>
-        <Text style={[styles.sliderValue, { color: theme.accent }]}>{Math.round(value * 100)}%</Text>
+    <View style={S.sliderBlock}>
+      <View style={S.rowBetween}>
+        <Text style={[S.sliderLabel, { color: theme.ink }]}>{label}</Text>
+        <Text style={[S.sliderValue, { color: theme.accent }]}>{Math.round(value * 100)}%</Text>
       </View>
-      <Text style={[styles.sliderHint, { color: theme.faint }]}>{hint}</Text>
-      <View style={styles.sliderRow}>
-        <TouchableOpacity onPress={() => onChange(clampStep(value - step))} style={[styles.stepBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}>
-          <Text style={[styles.stepText, { color: theme.muted }]}>−</Text>
+      <Text style={[S.sliderHint, { color: theme.faint }]}>{hint}</Text>
+      <View style={S.sliderRow}>
+        <TouchableOpacity onPress={() => onChange(clampStep(value - step))} style={[S.stepBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}>
+          <Text style={[S.stepText, { color: theme.muted }]}>−</Text>
         </TouchableOpacity>
-        <View ref={trackRef} {...pan.panHandlers} style={[styles.track, { backgroundColor: theme.border, marginHorizontal: 10 }]}>
-          <View style={[styles.trackFill, { width: `${pct}%`, backgroundColor: theme.accent }]} />
-          <View style={[styles.thumb, { left: `${pct}%`, backgroundColor: theme.accent, borderColor: theme.device }]} />
+        <View ref={trackRef} {...pan.panHandlers} style={[S.track, { backgroundColor: theme.border, marginHorizontal: S.track?.marginHorizontal ?? 10 }]}>
+          <View style={[S.trackFill, { width: `${pct}%`, backgroundColor: theme.accent }]} />
+          <View style={[S.thumb, { left: `${pct}%`, backgroundColor: theme.accent, borderColor: theme.device }]} />
         </View>
-        <TouchableOpacity onPress={() => onChange(clampStep(value + step))} style={[styles.stepBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}>
-          <Text style={[styles.stepText, { color: theme.muted }]}>+</Text>
+        <TouchableOpacity onPress={() => onChange(clampStep(value + step))} style={[S.stepBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}>
+          <Text style={[S.stepText, { color: theme.muted }]}>+</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
 
-/** 首次启动适配向导：先确认屏幕形状，再调节 UI 大小与显示密度（等效 DPI） */
+/** 首次启动适配向导：先确认屏幕形状，再通过整体缩放把界面缩小到适应屏幕 */
 export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initialStep = 'shape' }: Props) {
   const [step, setStep] = useState<'shape' | 'tune'>(initialStep);
   const [shape, setShape] = useState<ScreenShape>(prefs.shape === 'auto' ? prefs.detected : prefs.shape);
@@ -95,7 +100,10 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
     setShape(prefs.shape === 'auto' ? prefs.detected : prefs.shape);
   }, [visible, initialStep]);
   const sizeScale = prefs.uiScale * prefs.densityScale;
+  // 向导自身跟随缩小，但保留最小可操作比例；预览区按真实整体缩放展示
+  const S = useScaledStyles(styles, wizardScaleOf(sizeScale));
   const inset = shape === 'round' ? prefs.roundInset : 12;
+  const previewScale = Math.max(0.45, sizeScale);
 
   if (!visible) return null;
 
@@ -106,17 +114,17 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
 
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
-      <View style={styles.mask}>
-        <View style={[styles.card, { backgroundColor: theme.device, borderColor: theme.border }]}>
-          <Text style={[styles.title, { color: theme.ink }]}>屏幕适配设置</Text>
-          <Text style={[styles.sub, { color: theme.faint }]}>
+      <View style={S.mask}>
+        <View style={[S.card, { backgroundColor: theme.device, borderColor: theme.border }]}>
+          <Text style={[S.title, { color: theme.ink }]}>屏幕适配设置</Text>
+          <Text style={[S.sub, { color: theme.faint }]}>
             {step === 'shape'
               ? '第一步：请确认你的屏幕形状，图标会按屏幕自动排布。'
-              : '第二步：调节 UI 大小与显示密度，实时预览直到舒服为止。'}
+              : '第二步：调节整体缩放（UI 大小与 DPI），把界面整体缩小以适应屏幕，实时预览直到合适。'}
           </Text>
 
           {step === 'shape' ? (
-            <View style={styles.shapeList}>
+            <View style={S.shapeList}>
               {SHAPES.map((s) => {
                 const active = shape === s.key;
                 const detected = prefs.detected === s.key;
@@ -124,82 +132,87 @@ export function SetupWizard({ visible, theme, prefs, onUpdate, onFinish, initial
                   <TouchableOpacity
                     key={s.key}
                     onPress={() => setShape(s.key)}
-                    style={[styles.shapeCard, {
+                    style={[S.shapeCard, {
                       borderColor: active ? theme.accent : theme.border,
                       backgroundColor: active ? theme.accentSoft : theme.screen,
                     }]}
                   >
-                    <ShapeIcon shape={s.key} active={active} theme={theme} />
+                    <ShapeIcon shape={s.key} active={active} theme={theme} S={S} />
                     <View style={{ flex: 1 }}>
-                      <View style={styles.rowBetween}>
-                        <Text style={[styles.shapeLabel, { color: active ? theme.accent : theme.ink }]}>{s.label}</Text>
-                        {detected ? <Text style={[styles.detected, { color: theme.accent }]}>已检测到</Text> : null}
+                      <View style={S.rowBetween}>
+                        <Text style={[S.shapeLabel, { color: active ? theme.accent : theme.ink }]}>{s.label}</Text>
+                        {detected ? <Text style={[S.detected, { color: theme.accent }]}>已检测到</Text> : null}
                       </View>
-                      <Text style={[styles.shapeDesc, { color: theme.faint }]}>{s.desc}</Text>
+                      <Text style={[S.shapeDesc, { color: theme.faint }]}>{s.desc}</Text>
                     </View>
                   </TouchableOpacity>
                 );
               })}
             </View>
           ) : (
-            <ScrollView showsVerticalScrollIndicator={false} bounces={false} style={styles.tuneBody}>
-              <View style={[styles.preview, {
+            <ScrollView showsVerticalScrollIndicator={false} bounces={false} style={S.tuneBody}>
+              <View style={[S.preview, {
                 backgroundColor: theme.screen, borderColor: theme.border,
                 borderRadius: shape === 'round' ? 130 : 20,
                 paddingHorizontal: inset, paddingVertical: inset,
               }]}>
-                <Text style={[styles.previewTitle, { color: theme.ink }]}>路遥 · 预览</Text>
-                <Text style={[styles.previewBody, { color: theme.muted }]}>文字、按钮与间距会按你的设置同步缩放。</Text>
-                <TouchableOpacity style={[styles.previewBtn, { backgroundColor: theme.accent, height: Math.round(38 * sizeScale), borderRadius: Math.round(10 * sizeScale) }]}>
-                  <Text style={[styles.previewBtnText, { color: theme.onAccent }]}>按住说话</Text>
+                <Text style={[S.previewTitle, { color: theme.ink, fontSize: Math.round(15 * previewScale * 10) / 10 }]}>路遥 · 预览</Text>
+                <Text style={[S.previewBody, { color: theme.muted, fontSize: Math.round(11 * previewScale * 10) / 10 }]}>文字、按钮与间距会整体同步缩小。</Text>
+                <TouchableOpacity style={[S.previewBtn, {
+                  backgroundColor: theme.accent,
+                  height: Math.round(38 * previewScale),
+                  paddingHorizontal: Math.round(22 * previewScale),
+                  borderRadius: Math.round(10 * previewScale),
+                }]}>
+                  <Text style={[S.previewBtnText, { color: theme.onAccent, fontSize: Math.round(13 * previewScale * 10) / 10 }]}>按住说话</Text>
                 </TouchableOpacity>
               </View>
 
               <Slider
-                label="UI 大小" hint="放大或缩小按钮、间距与卡片"
-                value={prefs.uiScale} min={0.75} max={1.4} step={0.05} theme={theme}
+                label="UI 大小" hint="整体缩小按钮、间距与卡片，以适配小屏"
+                value={prefs.uiScale} min={0.55} max={1.3} step={0.05} theme={theme} S={S}
                 onChange={(uiScale) => onUpdate({ uiScale })}
               />
               <Slider
-                label="显示密度（等效 DPI）" hint="仅作用于本应用，不影响系统其它应用"
-                value={prefs.densityScale} min={0.85} max={1.2} step={0.05} theme={theme}
+                label="显示密度（等效 DPI）" hint="与 UI 大小叠加为整体缩放，仅作用于本应用"
+                value={prefs.densityScale} min={0.75} max={1.2} step={0.05} theme={theme} S={S}
                 onChange={(densityScale) => onUpdate({ densityScale })}
               />
               <Slider
-                label="字体大小" hint="单独微调文字，避免大屏字太小"
-                value={prefs.fontScale} min={0.85} max={1.3} step={0.05} theme={theme}
+                label="字体大小" hint="单独微调文字，避免整体缩小后字太小"
+                value={prefs.fontScale} min={0.85} max={1.3} step={0.05} theme={theme} S={S}
                 onChange={(fontScale) => onUpdate({ fontScale })}
               />
               {shape === 'round' ? (
                 <Slider
                   label="圆屏边缘内收" hint="圆角被裁切时调大，内容更靠内"
-                  value={prefs.roundInset} min={0} max={48} step={2} theme={theme}
+                  value={prefs.roundInset} min={0} max={48} step={2} theme={theme} S={S}
                   onChange={(roundInset) => onUpdate({ roundInset })}
                 />
               ) : null}
               <TouchableOpacity
-                onPress={() => onUpdate({ uiScale: 1, densityScale: 1, fontScale: 1, roundInset: 22 })}
-                style={[styles.resetBtn, { borderColor: theme.border }]}
+                onPress={() => onUpdate({ ...recommendedScale(shape), fontScale: 1, roundInset: shape === 'round' ? 22 : 12 })}
+                style={[S.resetBtn, { borderColor: theme.border }]}
               >
-                <Text style={[styles.resetText, { color: theme.muted }]}>恢复默认大小</Text>
+                <Text style={[S.resetText, { color: theme.muted }]}>恢复推荐大小</Text>
               </TouchableOpacity>
             </ScrollView>
           )}
 
-          <View style={styles.actions}>
+          <View style={S.actions}>
             {step === 'tune' ? (
               <TouchableOpacity
                 onPress={() => setStep('shape')}
-                style={[styles.btn, { borderColor: theme.border, backgroundColor: theme.screen }]}
+                style={[S.btn, { borderColor: theme.border, backgroundColor: theme.screen }]}
               >
-                <Text style={[styles.btnText, { color: theme.muted }]}>上一步</Text>
+                <Text style={[S.btnText, { color: theme.muted }]}>上一步</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
               onPress={() => (step === 'shape' ? setStep('tune') : finish())}
-              style={[styles.btn, { borderColor: theme.accent, backgroundColor: theme.accent }]}
+              style={[S.btn, { borderColor: theme.accent, backgroundColor: theme.accent }]}
             >
-              <Text style={[styles.btnText, { color: theme.onAccent }]}>
+              <Text style={[S.btnText, { color: theme.onAccent }]}>
                 {step === 'shape' ? '下一步：调节大小' : '完成适配'}
               </Text>
             </TouchableOpacity>

@@ -4,6 +4,7 @@ import { Txt as Text } from './Txt';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { VisionInput } from '../types';
 import type { Theme } from '../constants/theme';
+import { useScaledStyles } from '../constants/display';
 
 const LIVE_INTERVALS = [2000, 3000, 5000];
 const CHANGE_THRESHOLD = 0.08;
@@ -48,6 +49,7 @@ export function CameraSheet({
   onCancel,
   onError,
 }: Props) {
+  const S = useScaledStyles(styles);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<'front' | 'back'>('front');
   const [ready, setReady] = useState(false);
@@ -215,25 +217,25 @@ export function CameraSheet({
 
   if (!permission) {
     return (
-      <View style={styles.center}>
+      <View style={S.center}>
         <ActivityIndicator color={theme.accent} />
-        <Text style={[styles.hint, { color: theme.muted }]}>正在检查摄像头权限…</Text>
+        <Text style={[S.hint, { color: theme.muted }]}>正在检查摄像头权限…</Text>
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View style={styles.center}>
-        <Text style={[styles.title, { color: theme.ink }]}>让她看见，需要摄像头权限</Text>
-        <Text style={[styles.hint, { color: theme.muted }]}>
+      <View style={S.center}>
+        <Text style={[S.title, { color: theme.ink }]}>让她看见，需要摄像头权限</Text>
+        <Text style={[S.hint, { color: theme.muted }]}>
           画面只会发送给你在设置里指定的 Agent，不会上传到别处；关闭实时看见或退出相机后立即停止取帧。
         </Text>
         <TouchableOpacity
           onPress={() => void requestPermission()}
-          style={[styles.primaryBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
+          style={[S.primaryBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
         >
-          <Text style={[styles.primaryText, { color: theme.accent }]}>
+          <Text style={[S.primaryText, { color: theme.accent }]}>
             {permission.canAskAgain ? '允许使用摄像头' : '已拒绝，请到系统设置里开启'}
           </Text>
         </TouchableOpacity>
@@ -278,10 +280,10 @@ export function CameraSheet({
 
   return (
     <View>
-      <View style={[styles.previewWrap, { borderColor: theme.border, backgroundColor: '#0E120F' }]}>
+      <View style={[S.previewWrap, { borderColor: theme.border, backgroundColor: '#0E120F' }]}>
         <CameraView
           ref={cameraRef}
-          style={styles.preview}
+          style={S.preview}
           facing={facing}
           animateShutter={false}
           pictureSize={pictureSize}
@@ -290,29 +292,29 @@ export function CameraSheet({
         />
 
         {live ? (
-          <View style={styles.captionBox} pointerEvents="none">
-            <View style={styles.captionHead}>
-              <Animated.View style={[styles.liveDot, { backgroundColor: theme.accent, opacity: pulse }]} />
-              <Text style={styles.captionLabel}>
+          <View style={S.captionBox} pointerEvents="none">
+            <View style={S.captionHead}>
+              <Animated.View style={[S.liveDot, { backgroundColor: theme.accent, opacity: pulse }]} />
+              <Text style={S.captionLabel}>
                 {liveError ? '实时看见中断' : thinking ? '正在看…' : caption ? '此刻看见' : '实时看见已开启'}
               </Text>
             </View>
-            <Text style={styles.captionText}>
+            <Text style={S.captionText}>
               {liveError || caption || '把镜头对准你想让我看见的地方'}
             </Text>
           </View>
         ) : null}
 
-        <View style={styles.overlay} pointerEvents="none">
-          <Text style={styles.overlayText}>
+        <View style={S.overlay} pointerEvents="none">
+          <Text style={S.overlayText}>
             {mountError ? `摄像头不可用：${mountError}` : '把你想让她看见的东西对准画面'}
           </Text>
         </View>
       </View>
 
-      <View style={styles.controls}>
-        <TouchableOpacity onPress={switchFacing} style={[styles.sideBtn, { borderColor: theme.border }]}>
-          <Text style={[styles.sideText, { color: theme.muted }]}>
+      <View style={S.controls}>
+        <TouchableOpacity onPress={switchFacing} style={[S.sideBtn, { borderColor: theme.border }]}>
+          <Text style={[S.sideText, { color: theme.muted }]}>
             {facing === 'front' ? '切到后摄' : '切到前摄'}
           </Text>
         </TouchableOpacity>
@@ -320,23 +322,23 @@ export function CameraSheet({
         <TouchableOpacity
           onPress={() => void takePicture()}
           disabled={!ready || busy || !!mountError}
-          style={[styles.shutter, { borderColor: theme.accent, opacity: !ready || busy || mountError ? 0.45 : 1 }]}
+          style={[S.shutter, { borderColor: theme.accent, opacity: !ready || busy || mountError ? 0.45 : 1 }]}
         >
-          <View style={[styles.shutterInner, { backgroundColor: theme.accent }]}>
+          <View style={[S.shutterInner, { backgroundColor: theme.accent }]}>
             {busy ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={onCancel} style={[styles.sideBtn, { borderColor: theme.border }]}>
-          <Text style={[styles.sideText, { color: theme.muted }]}>取消</Text>
+        <TouchableOpacity onPress={onCancel} style={[S.sideBtn, { borderColor: theme.border }]}>
+          <Text style={[S.sideText, { color: theme.muted }]}>取消</Text>
         </TouchableOpacity>
       </View>
 
-      <View style={[styles.liveCard, { borderColor: theme.border, backgroundColor: theme.accentSoft }]}>
-        <View style={styles.liveRow}>
-          <View style={styles.liveTitleWrap}>
-            <Text style={[styles.liveTitle, { color: theme.ink }]}>实时看见</Text>
-            <Text style={[styles.liveSub, { color: theme.muted }]}>
+      <View style={[S.liveCard, { borderColor: theme.border, backgroundColor: theme.accentSoft }]}>
+        <View style={S.liveRow}>
+          <View style={S.liveTitleWrap}>
+            <Text style={[S.liveTitle, { color: theme.ink }]}>实时看见</Text>
+            <Text style={[S.liveSub, { color: theme.muted }]}>
               {liveAvailable ? '持续取帧，画面变了才问她' : '需先在「设置」接入支持视觉的 Agent'}
             </Text>
           </View>
@@ -351,7 +353,7 @@ export function CameraSheet({
 
         {live ? (
           <>
-            <View style={styles.chipRow}>
+            <View style={S.chipRow}>
               {LIVE_INTERVALS.map((ms) => {
                 const active = intervalMs === ms;
                 return (
@@ -359,11 +361,11 @@ export function CameraSheet({
                     key={ms}
                     onPress={() => setIntervalMs(ms)}
                     style={[
-                      styles.chip,
+                      S.chip,
                       { borderColor: active ? theme.accent : theme.border, backgroundColor: active ? theme.device : 'transparent' },
                     ]}
                   >
-                    <Text style={[styles.chipText, { color: active ? theme.accent : theme.muted }]}>
+                    <Text style={[S.chipText, { color: active ? theme.accent : theme.muted }]}>
                       每 {ms / 1000} 秒
                     </Text>
                   </TouchableOpacity>
@@ -371,24 +373,24 @@ export function CameraSheet({
               })}
               <TouchableOpacity
                 onPress={() => setChangeOnly((v) => !v)}
-                style={[styles.chip, { borderColor: changeOnly ? theme.accent : theme.border, backgroundColor: changeOnly ? theme.device : 'transparent' }]}
+                style={[S.chip, { borderColor: changeOnly ? theme.accent : theme.border, backgroundColor: changeOnly ? theme.device : 'transparent' }]}
               >
-                <Text style={[styles.chipText, { color: changeOnly ? theme.accent : theme.muted }]}>
+                <Text style={[S.chipText, { color: changeOnly ? theme.accent : theme.muted }]}>
                   {changeOnly ? '仅变化时询问' : '每帧都询问'}
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.statsRow}>
-              <Text style={[styles.statsText, { color: theme.muted }]}>
+            <View style={S.statsRow}>
+              <Text style={[S.statsText, { color: theme.muted }]}>
                 已看 {frames} 帧 · 画面未变跳过 {skipped} 次
               </Text>
               {caption && onRemember ? (
                 <TouchableOpacity
                   onPress={rememberCaption}
-                  style={[styles.rememberBtn, { borderColor: theme.accent }]}
+                  style={[S.rememberBtn, { borderColor: theme.accent }]}
                 >
-                  <Text style={[styles.rememberText, { color: theme.accent }]}>
+                  <Text style={[S.rememberText, { color: theme.accent }]}>
                     {remembered ? '已记入记忆' : '记住此刻'}
                   </Text>
                 </TouchableOpacity>
@@ -398,7 +400,7 @@ export function CameraSheet({
         ) : null}
       </View>
 
-      <Text style={[styles.hint, { color: theme.faint }]}>
+      <Text style={[S.hint, { color: theme.faint }]}>
         {live
           ? '实时看见是“按间隔取帧”的准实时：每一帧都会发给你配置的 Agent，画面没变时会本地跳过以省调用。'
           : '按下快门会把这一帧和你的问题一起发给 Agent；打开「实时看见」可让她持续留意画面变化。'}
