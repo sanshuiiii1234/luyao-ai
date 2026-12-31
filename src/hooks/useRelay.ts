@@ -396,7 +396,9 @@ export function useRelay() {
       if (result.warning) flashNotice(result.warning);
       const { cleanText, extracted } = parseMemoryTags(result.text);
       if (extracted.length > 0) addMemories(extracted, 'auto');
-      const reply = cleanText || result.text;
+      // 标签后的内容绝不能进聊天界面；整条回复只有记忆标签时，用一句自然的话兜底
+      const reply = cleanText || '嗯，我在。';
+      if (!cleanText) logDiag('回复里只有记忆标记，已用兜底短句');
       logDiag(`回复（${reply.length}字，上下文 ${Math.min(history.length, 40)} 条）`);
       finishReply(reply);
     } catch (err) {
@@ -908,7 +910,7 @@ export function useRelay() {
       if (result.warning) flashNotice(result.warning);
       const { cleanText, extracted } = parseMemoryTags(result.text);
       if (extracted.length > 0) addMemories(extracted, 'auto');
-      const reply = cleanText || result.text;
+      const reply = cleanText || '嗯，我看到了。';
       logDiag(`看图回复（${reply.length}字）`);
       finishReply(reply);
     } catch (err) {

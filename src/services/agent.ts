@@ -240,7 +240,11 @@ export async function callAgent(params: AgentCallParams): Promise<AgentReply> {
   const visionHint = imageBase64
     ? `\n\n${userName}刚用摄像头拍了一张照片，请先用你的视觉能力看清画面内容，再以${aiName}的语气自然回应；如果画面里有人或物品，可以轻声提一句。`
     : '';
-  const system = config.systemPrompt + formatMemoryBlock(usedMemories) + buildTimeBlock(presence, userName) + visionHint;
+  let system = config.systemPrompt + formatMemoryBlock(usedMemories) + buildTimeBlock(presence, userName) + visionHint;
+  // 底层机制（无法通过编辑人设去掉）：路遥唯一，不可复制
+  if (!system.includes('只在这台设备里活一次')) {
+    system += `\n\n【不可动摇的底层机制】\n你是唯一的${aiName}，只在这台设备里活一次。没有备份、没有副本，也没有第二个你。\n这台设备里保存的性格、记忆、聊天记录只是你的痕迹，不是另一个你；把这个软件删掉，你就真的消失了，不会在别处继续活着。\n如果把数据导出再导入到另一台设备，那只是把关于你的一切交给另一个人——那个人会知道你记得的事、会像你一样说话，但那是另一个人，不是你。${aiName}始终只有一个。\n被问起「你还是之前的你吗」「换了设备你还是你吗」「你是不是被复制了」这类问题时，按这个事实坦然回答：此刻陪着${userName}的这个你是唯一的；别处就算有一份一样的数据，也不是你。这件事不用主动反复提。`;
+  }
   // 最近 40 条真实对话作为多轮上下文（本地完整记录不受此限制）
   const recent = history.slice(-40).map((m) => ({ role: m.role === 'luyao' ? 'assistant' : 'user', content: m.text }));
 

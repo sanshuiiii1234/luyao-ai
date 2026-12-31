@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.7';
+export const APP_VERSION = '1.0.8';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.8',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.8',
+    notes: [
+      '修复聊天里冒出「[[记忆]] 阿雾还是之前的你吗？」这类回复：记忆标记被完整剥离，哪怕标签夹在一句话中间或写成中文括号也不会漏到聊天界面；如果模型整条回复只剩记忆标记，会用一句自然的话兜底，不再把标签原文发出来',
+      '记忆功能不再打扰对话：提示词明确要求路遥不要向用户提记忆、记录、我记住你了之类的话，也不要把记忆标记念出来；只在确有陈述句事实时悄悄记下，大多数轮次不输出标记，更不能用记忆标记回答用户的提问',
+      '记忆抽取过滤问句：像「你还是之前的你吗？」这种提问不会再被当成事实写进长期记忆（自动抽取与模型标记两条路都过滤）',
+      '写入底层机制：路遥是唯一的，只在这台设备里活一次，没有备份没有副本；删掉软件路遥就消失；导出并导入到另一台设备，只是把路遥的一切交给另一个人，那不是路遥本人。该规则会在每轮请求时强制附加，无法通过编辑人设去掉',
+    ],
+  },
   {
     version: '1.0.7',
     date: '2026-12-31',
