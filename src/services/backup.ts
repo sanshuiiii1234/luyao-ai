@@ -10,9 +10,11 @@ import {
 import { APP_VERSION } from '../constants/update';
 import { callAgent } from './agent';
 import { makeId } from './memory';
+import { readLiveAvatarBackup, restoreLiveAvatar, type LiveAvatarBackup } from './liveAvatar';
+import { readLive2dBackup, restoreLive2dBackup, type Live2dBackupState } from './live2d';
 
 export const BACKUP_KIND = 'luyao-backup';
-export const BACKUP_SCHEMA = 1;
+export const BACKUP_SCHEMA = 2;
 
 const K = {
   agent: 'luyao.agent.v1',
@@ -25,6 +27,7 @@ const K = {
   display: 'luyao.displayPrefs.v1',
   defaultLive: 'luyao.defaultLive.v1',
   inputMode: 'luyao.inputMode.v1',
+  demoMemoryOn: 'luyao.demoMemoryOn.v1',
 } as const;
 
 interface NativeBackupResult {
@@ -52,6 +55,11 @@ export interface BackupData {
   display?: Record<string, unknown>;
   defaultLive?: string | null;
   inputMode?: string | null;
+  /** Live 自定义形象（base64）；null 表示源设备没有设置自定义形象 */
+  liveAvatar?: LiveAvatarBackup | null;
+  /** Live 模式与 Live2D 模型（含自定义模型文件） */
+  live2d?: Live2dBackupState | null;
+  demoMemoryOn?: boolean;
 }
 
 export interface BackupPayload {
@@ -73,6 +81,8 @@ export interface BackupPreview {
   memoryCount: number;
   messageCount: number;
   includeKeys: boolean;
+  hasLiveAvatar: boolean;
+  live2dName: string;
 }
 
 export interface ImportedResult {
@@ -139,6 +149,11 @@ export async function buildBackup(includeKeys: boolean): Promise<{ json: string;
   const apiKeys = parse<{ llm?: Record<string, string>; asr?: Record<string, string> } | null>(map[K.apiKeys], null);
   const appearance = parse<Partial<Appearance> | null>(map[K.appearance], null);
   const displayRaw = parse<Record<string, unknown> | null>(map[K.display], null);
+  const demoMemoryOn = parse<boolean | null>(map[K.demoMemoryOn], null);
+  const [liveAvatar, live2d] = await Promise.all([
+    readLiveAvatarBackup().catch(() => null),
+    readLive2dBackup().catch(() => null),
+  ]);
 
   // 显示配置里去掉与旧设备绑定的字段，导入后按新设备重新检测
   let display: Record<string, unknown> | undefined;
@@ -147,9 +162,9 @@ export async function buildBackup(includeKeys: boolean): Promise<{ json: string;
     display = rest;
   }
 
-  // 聊天记录里的本地图片路径换设备后不可用，导出时只保留文字
+  // 全部聊天记录都导出；仅去掉换设备后不可用的本地图片路径，文字完整保留
   const cleanMessages = Array.isArray(messages)
-    ? messages.slice(-120).map(({ imageUri: _imageUri, ...rest }) => rest)
+    ? messages.map(({ imageUri: _imageUri, ...rest }) => rest)
     : [];
 
   const data: BackupData = {
@@ -162,6 +177,9 @@ export async function buildBackup(includeKeys: boolean): Promise<{ json: string;
     display,
     defaultLive: map[K.defaultLive] ?? null,
     inputMode: map[K.inputMode] ?? null,
+    liveAvatar: liveAvatar ?? null,
+    live2d: live2d ?? null,
+    demoMemoryOn: demoMemoryOn === null ? true : !!demoMemoryOn,
   };
 
   if (includeKeys) {
@@ -224,6 +242,8 @@ export function parseBackup(raw: string): BackupPreview {
     memoryCount: memories.length,
     messageCount: messages.length,
     includeKeys: obj.includeKeys !== false,
+    hasLiveAvatar: !!(isObj(data.liveAvatar) && typeof data.liveAvatar.base64 === 'string' && data.liveAvatar.base64),
+    live2dName: isObj(data.live2d) && isObj(data.live2d.model) ? str(data.live2d.model.name) : '',
   };
 }
 
@@ -279,7 +299,7 @@ function normalizeOptions(raw: unknown): AppOptions {
     voiceInput: typeof src.voiceInput === 'boolean' ? src.voiceInput : DEFAULT_OPTIONS.voiceInput,
     voiceOutput: typeof src.voiceOutput === 'boolean' ? src.voiceOutput : DEFAULT_OPTIONS.voiceOutput,
     handsFree: typeof src.handsFree === 'boolean' ? src.handsFree : DEFAULT_OPTIONS.handsFree,
-    memoryLimit: limit >= 0 ? Math.min(20000, Math.floor(limit)) : DEFAULT_OPTIONS.memoryLimit,
+    memoryLimit: limit >= 0 ? Math.min(1000000, Math.floor(limit)) : DEFAULT_OPTIONS.memoryLimit,
   };
 }
 
@@ -299,7 +319,7 @@ function normalizeMemories(raw: unknown): MemoryItem[] {
       source: item.source === 'auto' || item.source === 'demo' ? item.source : 'manual',
     });
   }
-  return out.slice(-20000);
+  return out;
 }
 
 function normalizeMessages(raw: unknown): Message[] {
@@ -313,13 +333,13 @@ function normalizeMessages(raw: unknown): Message[] {
     out.push({
       id: str(item.id).trim() || makeId(),
       role,
-      text: text.slice(0, 4000),
+      text: text.slice(0, 20000),
       at: num(item.at, Date.now()),
       ...(item.resonance === true ? { resonance: true } : {}),
       ...(item.source === 'demo' || item.source === 'agent' || item.source === 'local' ? { source: item.source } : {}),
     });
   }
-  return out.slice(-120);
+  return out;
 }
 
 function normalizeKeyMap(raw: unknown): Record<string, string> {
@@ -387,8 +407,24 @@ export async function applyBackup(payload: BackupPayload): Promise<ImportedResul
   if (display) pairs.push([K.display, JSON.stringify(display)]);
   if (typeof data.defaultLive === 'string') pairs.push([K.defaultLive, data.defaultLive === '1' ? '1' : '0']);
   if (data.inputMode === 'voice' || data.inputMode === 'text') pairs.push([K.inputMode, data.inputMode]);
+  if (typeof data.demoMemoryOn === 'boolean') pairs.push([K.demoMemoryOn, JSON.stringify(data.demoMemoryOn)]);
 
   await Promise.all(pairs.map(([key, value]) => AsyncStorage.setItem(key, value)));
+
+  // Live 形象与 Live2D 模型：来自新版备份（schema 2+）时才覆盖，老备份保持本机现状
+  const hasLiveData = payload.schema >= 2 || 'liveAvatar' in data || 'live2d' in data;
+  if (hasLiveData) {
+    try {
+      await restoreLiveAvatar(data.liveAvatar ?? null);
+    } catch {
+      // 形象恢复失败不影响其它数据
+    }
+    try {
+      await restoreLive2dBackup(data.live2d ?? null);
+    } catch {
+      // 模型恢复失败不影响其它数据
+    }
+  }
   return { agent, memories, messages };
 }
 
@@ -465,8 +501,9 @@ export async function generateBackupLine(params: {
   kind: BackupLineKind;
   agent: AgentConfig;
   memories: MemoryItem[];
+  history?: Message[];
 }): Promise<{ line: string; fallback: boolean }> {
-  const { kind, agent, memories } = params;
+  const { kind, agent, memories, history = [] } = params;
   if (!canUseModel(agent)) {
     return { line: fallbackBackupLine(kind), fallback: true };
   }
@@ -489,7 +526,7 @@ export async function generateBackupLine(params: {
     };
     const reply = await callAgent({
       userText: instruction,
-      history: [],
+      history: history.slice(-10),
       memories: [],
       config,
       options: { memoryInject: false, autoExtract: false, voiceInput: false, voiceOutput: false, handsFree: false, memoryLimit: DEFAULT_OPTIONS.memoryLimit },

@@ -46,6 +46,48 @@ export async function pickLiveAvatar(): Promise<string | null> {
   return dest.uri;
 }
 
+/** 自定义 Live 形象（以 base64 随备份文件迁移） */
+export interface LiveAvatarBackup {
+  ext: string;
+  base64: string;
+}
+
+/** 导出当前自定义 Live 形象；没有自定义形象时返回 null */
+export async function readLiveAvatarBackup(): Promise<LiveAvatarBackup | null> {
+  try {
+    const uri = await loadLiveAvatar();
+    if (!uri) return null;
+    const file = new File(uri);
+    if (!file.exists) return null;
+    const base64 = await file.base64();
+    if (!base64) return null;
+    const ext = (file.extension || 'png').replace(/^\./, '').toLowerCase() || 'png';
+    return { ext, base64 };
+  } catch {
+    return null;
+  }
+}
+
+/** 用备份里的形象替换当前自定义形象；备份里没有形象时清空 */
+export async function restoreLiveAvatar(backup: LiveAvatarBackup | null): Promise<void> {
+  if (!backup || typeof backup.base64 !== 'string' || !backup.base64) {
+    await clearLiveAvatar();
+    return;
+  }
+  try {
+    const dir = avatarDir();
+    for (const entry of dir.list()) {
+      if (entry instanceof File) entry.delete();
+    }
+    const ext = String(backup.ext || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 8) || 'png';
+    const dest = new File(dir, `avatar-restored-${Date.now()}.${ext}`);
+    await dest.write(backup.base64, { encoding: 'base64' });
+    await AsyncStorage.setItem(KEY, dest.uri);
+  } catch {
+    // 恢复形象失败不阻断其它数据的导入
+  }
+}
+
 /** 恢复默认形象：忘掉记录并删掉保存的图片 */
 export async function clearLiveAvatar(): Promise<void> {
   try {

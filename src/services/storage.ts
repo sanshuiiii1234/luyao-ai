@@ -120,7 +120,7 @@ export const storage = {
     // 记忆上限由用户决定：0 表示不限，其余限制在 1 ~ 20000 条；旧数据缺省时用默认值
     const raw = Number(merged.memoryLimit);
     merged.memoryLimit = Number.isFinite(raw) && raw >= 0
-      ? Math.min(20000, Math.floor(raw))
+      ? Math.min(1000000, Math.floor(raw))
       : DEFAULT_OPTIONS.memoryLimit;
     return merged;
   },
@@ -128,7 +128,7 @@ export const storage = {
   loadMemories: () => readJson<MemoryItem[]>(KEYS.memories, []),
   saveMemories: (v: MemoryItem[]) => writeJson(KEYS.memories, v),
   loadMessages: () => readJson<Message[]>(KEYS.messages, []),
-  saveMessages: (v: Message[]) => writeJson(KEYS.messages, v.slice(-120)),
+  saveMessages: (v: Message[]) => writeJson(KEYS.messages, v),
   loadDemoMemoryOn: () => readJson<boolean>(KEYS.demoMemoryOn, true),
   saveDemoMemoryOn: (v: boolean) => writeJson(KEYS.demoMemoryOn, v),
   async clearAll(): Promise<void> {

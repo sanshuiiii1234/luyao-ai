@@ -299,7 +299,7 @@ export function useRelay() {
   }, []);
 
   const appendMessage = useCallback((msg: Message) => {
-    setMessages((prev) => [...prev, msg].slice(-120));
+    setMessages((prev) => [...prev, msg]);
   }, []);
 
   const addMemories = useCallback((texts: string[], source: MemoryItem['source']) => {
@@ -606,7 +606,7 @@ export function useRelay() {
 
   /** 调整长期记忆保存上限：0 表示不限；调低时只保留最近的条目 */
   const applyMemoryLimit = useCallback((limit: number) => {
-    const safe = Number.isFinite(limit) && limit >= 0 ? Math.min(20000, Math.floor(limit)) : DEFAULT_OPTIONS.memoryLimit;
+    const safe = Number.isFinite(limit) && limit >= 0 ? Math.min(1000000, Math.floor(limit)) : DEFAULT_OPTIONS.memoryLimit;
     setOptions((prev) => {
       const next = { ...prev, memoryLimit: safe };
       optionsRef.current = next;
@@ -916,6 +916,8 @@ export function useRelay() {
     personaBusy, personaMsg,
     apiReady, canVoice, statusText, visionSupported, autoVision,
     startRecording, finishRecording, sendText, sendImage, observeLive,
+    /** 以路遥身份在聊天里说一句（导出 / 导入备份后触发）：隐藏提示不会出现在消息列表里 */
+    appendAiLine: finishReply,
     clearChat, clearMemories, addMemory, removeMemory, applyMemoryLimit, applyPreset, applyAsrPreset, runTest, clearDiag,
     runVoiceTest, stopVoiceTest, runAsrCheck,
     updatePersona, resetPersona, clearPersonaMsg, runPersonaFill,

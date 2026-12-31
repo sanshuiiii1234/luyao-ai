@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.0.3';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,18 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.3',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.3',
+    notes: [
+      '数据导出升级为完整备份：导出这台设备上的全部数据——人设、全部长期记忆、全部聊天记录、外观配色、显示适配、Live 自定义形象、Live2D 模型（含自定义模型文件）与模式、模型与语音配置、界面偏好、是否自动记忆，导入到另一台设备后可近乎完整还原路遥',
+      '聊天记录取消「只保留最近 120 条」的限制，从现在起全部保存，并完整写入备份；聊天界面默认显示最新 200 条，可点顶部「查看更早的消息」逐段展开全部历史',
+      '导入备份时同步还原 Live 自定义形象图片与 Live2D 自定义模型文件，模型文件再次可用；备份文件读取上限提升到 64MB，可容纳形象与模型数据',
+      '旧版备份（v1.0.2 及以前导出）仍可正常导入，不会覆盖新设备上的 Live 形象与 Live2D 模型',
+      '导出或导入完成后自动关闭弹层回到聊天界面，并向模型注入一条用户看不到的隐藏提示，让路遥按人设主动在聊天里说出告别或接续的话（语音开关开启时会一并播报）',
+    ],
+  },
   {
     version: '1.0.2',
     date: '2026-12-31',

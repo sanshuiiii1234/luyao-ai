@@ -6,7 +6,7 @@ import type { Theme } from '../constants/theme';
 import type { RelayController } from '../hooks/useRelay';
 import { useScaledStyles } from '../constants/display';
 import {
-  applyBackup, buildBackup, exportBackupFile, fallbackBackupLine, generateBackupLine, parseBackup, pickBackupFile,
+  applyBackup, buildBackup, exportBackupFile, generateBackupLine, parseBackup, pickBackupFile,
   type BackupPreview,
 } from '../services/backup';
 
@@ -16,11 +16,13 @@ interface Props {
   theme: Theme;
   relay: RelayController;
   onClose: () => void;
+  /** 导出 / 导入完成并让路遥说完话后调用：自动关闭弹层并返回聊天界面 */
+  onFinished: () => void;
   /** 导入写回本机后调用：重新载入界面状态（配置、记忆、外观、显示适配等） */
   onImported: () => Promise<void>;
 }
 
-type Phase = 'confirm' | 'working' | 'speaking';
+type Phase = 'confirm' | 'working';
 type ImportPreview = BackupPreview & { name: string };
 
 function errorText(err: unknown): string {
@@ -36,17 +38,13 @@ function formatDate(ts: number): string {
 }
 
 /** 数据导出 / 导入弹层：确认、预览、写文件，并在导出 / 导入后让 AI 以人设说一句话 */
-export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }: Props) {
+export function BackupSheet({ visible, mode, theme, relay, onClose, onFinished, onImported }: Props) {
   const S = useScaledStyles(styles);
   const [phase, setPhase] = useState<Phase>('confirm');
   const [includeKeys, setIncludeKeys] = useState(true);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [resultNote, setResultNote] = useState('');
-  const [line, setLine] = useState('');
-  const [lineLoading, setLineLoading] = useState(false);
-  const [lineFallback, setLineFallback] = useState(false);
-  const [aiName, setAiName] = useState('路遥');
   /** 操作令牌：关闭或重新操作后，忽略上一次异步操作的回调 */
   const opRef = useRef(0);
 
@@ -57,9 +55,6 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
     setError('');
     setPreview(null);
     setResultNote('');
-    setLine('');
-    setLineLoading(false);
-    setLineFallback(false);
   }
 
   useEffect(() => {
@@ -101,7 +96,7 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
     const startedMemories = relay.memories;
     setError('');
     setPhase('working');
-    setResultNote('正在打包人设、记忆与配置…');
+    setResultNote('正在打包这台设备上的全部数据…');
     try {
       const { json, fileName } = await buildBackup(includeKeys);
       if (token !== opRef.current) return;
@@ -114,19 +109,15 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
         setResultNote('');
         return;
       }
-      setPhase('speaking');
-      setResultNote(`已导出备份：${res.name}`);
-      setAiName(startedAgent.persona.aiName.trim() || '路遥');
-      setLine('');
-      setLineFallback(false);
-      setLineLoading(true);
+      setResultNote('正在想该对你说些什么…');
       const { line: text, fallback } = await generateBackupLine({
-        kind: 'export', agent: startedAgent, memories: startedMemories,
+        kind: 'export', agent: startedAgent, memories: startedMemories, history: relay.messages,
       });
       if (token !== opRef.current) return;
-      setLine(text);
-      setLineFallback(fallback);
-      setLineLoading(false);
+      // 隐藏提示只发给模型，不在聊天里显示；路遥的回应直接出现在聊天界面
+      relay.appendAiLine(text);
+      if (fallback) relay.flashNotice('模型暂时没有回应，已先用路遥最想说的那句话。');
+      onFinished();
     } catch (e) {
       if (token !== opRef.current) return;
       setError(errorText(e));
@@ -141,24 +132,19 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
     const current = preview;
     setError('');
     setPhase('working');
-    setResultNote('正在写入人设、记忆与配置…');
+    setResultNote('正在写入全部数据并还原 Live 形象与模型…');
     try {
       const applied = await applyBackup(current.payload);
       await onImported();
       if (token !== opRef.current) return;
-      setPhase('speaking');
-      setResultNote(`已导入 ${current.name}（${current.memoryCount} 条记忆 · ${current.messageCount} 条聊天记录）`);
-      setAiName(applied.agent.persona.aiName.trim() || '路遥');
-      setLine('');
-      setLineFallback(false);
-      setLineLoading(true);
+      setResultNote('正在想该对你说些什么…');
       const { line: text, fallback } = await generateBackupLine({
-        kind: 'import', agent: applied.agent, memories: applied.memories,
+        kind: 'import', agent: applied.agent, memories: applied.memories, history: applied.messages,
       });
       if (token !== opRef.current) return;
-      setLine(text);
-      setLineFallback(fallback);
-      setLineLoading(false);
+      relay.appendAiLine(text);
+      if (fallback) relay.flashNotice('模型暂时没有回应，已先用路遥最想说的那句话。');
+      onFinished();
     } catch (e) {
       if (token !== opRef.current) return;
       setError(errorText(e));
@@ -178,9 +164,7 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
   const title =
     phase === 'working'
       ? mode === 'export' ? '正在导出' : '正在导入'
-      : phase === 'speaking'
-        ? mode === 'export' ? '数据已导出' : '数据已导入'
-        : mode === 'export' ? '导出数据' : preview ? '确认导入' : '导入数据';
+      : mode === 'export' ? '导出数据' : preview ? '确认导入' : '导入数据';
 
   const showCloseX = phase !== 'working';
 
@@ -208,10 +192,10 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
             {phase === 'confirm' && mode === 'export' ? (
               <>
                 <Text style={[S.text, { color: theme.muted }]}>
-                  {`将导出这台设备上的：人设、长期记忆（${relay.memories.length} 条）、聊天记录（${relay.messages.length} 条）、外观与显示适配、模型与语音配置、界面偏好。`}
+                  {`将导出这台设备上的全部数据：人设、长期记忆（${relay.memories.length} 条）、全部聊天记录（${relay.messages.length} 条）、外观与显示适配、Live 形象与 Live2D 模型、模型与语音配置、界面偏好。`}
                 </Text>
                 <Text style={[S.text, { color: theme.muted, marginTop: 8 }]}>
-                  导出会生成一个 JSON 备份文件，可以保存到文件管理器或发给自己的另一台设备；导入时这些内容会覆盖新设备上的现有数据。
+                  导出会生成一个完整的 JSON 备份文件，可以保存到文件管理器或发给自己的另一台设备；在另一台设备的 AI·LuYao 里导入后，会覆盖其现有数据并近乎完整地还原这台设备上的路遥。
                 </Text>
                 <TouchableOpacity
                   onPress={() => setIncludeKeys((v) => !v)}
@@ -242,14 +226,19 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
                       {`角色：${preview.aiName} 陪伴 ${preview.userName}`}
                     </Text>
                     <Text style={[S.previewLine, { color: theme.muted }]}>
-                      {`包含 ${preview.memoryCount} 条记忆、${preview.messageCount} 条聊天记录、人设与配置`}
+                      {`包含 ${preview.memoryCount} 条记忆、${preview.messageCount} 条聊天记录、人设与全部配置`}
                     </Text>
+                    {preview.hasLiveAvatar || preview.live2dName ? (
+                      <Text style={[S.previewLine, { color: theme.muted }]}>
+                        {`附带：${[preview.hasLiveAvatar ? '自定义 Live 形象' : '', preview.live2dName ? `Live2D 模型（${preview.live2dName}）` : ''].filter(Boolean).join('、')}`}
+                      </Text>
+                    ) : null}
                     <Text style={[S.previewLine, { color: preview.includeKeys ? theme.accent : theme.faint }]}>
                       {preview.includeKeys ? '备份内含 API Key，导入后可直接使用' : '备份未包含 API Key，导入后需重新填写'}
                     </Text>
                   </View>
                   <Text style={[S.text, { color: theme.muted, marginTop: 10 }]}>
-                    导入会覆盖当前设备上的人设、记忆、聊天记录、外观与显示适配、模型与语音配置，且无法撤销。
+                    导入会完整覆盖当前设备上的人设、全部记忆、全部聊天记录、外观与显示适配、Live 形象与 Live2D 模型、模型与语音配置，且无法撤销。
                   </Text>
                 </>
               ) : (
@@ -266,29 +255,6 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
               </View>
             ) : null}
 
-            {phase === 'speaking' ? (
-              <>
-                <Text style={[S.speaker, { color: theme.accent }]}>{`${aiName} 说`}</Text>
-                <View style={[S.quoteBox, { borderColor: theme.border, backgroundColor: theme.screen }]}>
-                  {lineLoading ? (
-                    <View style={S.quoteLoading}>
-                      <ActivityIndicator color={theme.accent} />
-                      <Text style={[S.quoteLoadingText, { color: theme.muted }]}>正在想该说些什么…</Text>
-                    </View>
-                  ) : (
-                    <Text style={[S.quoteText, { color: theme.ink }]}>{`“${line}”`}</Text>
-                  )}
-                </View>
-                {!lineLoading && lineFallback ? (
-                  <Text style={[S.hint, { color: theme.faint }]}>
-                    {`模型暂时没有回应，先用${aiName}最想说的这句话：${fallbackBackupLine(mode)}`}
-                  </Text>
-                ) : null}
-                {resultNote ? (
-                  <Text style={[S.resultNote, { color: theme.faint }]}>{resultNote}</Text>
-                ) : null}
-              </>
-            ) : null}
           </ScrollView>
 
           {phase === 'confirm' && mode === 'export' ? (
@@ -319,13 +285,6 @@ export function BackupSheet({ visible, mode, theme, relay, onClose, onImported }
             </View>
           ) : null}
 
-          {phase === 'speaking' ? (
-            <View style={S.actions}>
-              <TouchableOpacity onPress={handleClose} style={[S.btn, { borderColor: theme.accent, backgroundColor: theme.accent }]}>
-                <Text style={[S.btnText, { color: theme.onAccent }]}>好的</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
         </View>
       </View>
     </Modal>
@@ -358,13 +317,6 @@ const styles = StyleSheet.create({
   previewLine: { fontSize: 11, lineHeight: 18 },
   workingBox: { paddingVertical: 26, alignItems: 'center', gap: 12 },
   workingText: { fontSize: 12, textAlign: 'center' },
-  speaker: { fontSize: 12, fontWeight: '700', marginBottom: 8 },
-  quoteBox: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 14, minHeight: 64, justifyContent: 'center' },
-  quoteText: { fontSize: 14, lineHeight: 23, fontWeight: '600' },
-  quoteLoading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  quoteLoadingText: { fontSize: 12 },
-  hint: { fontSize: 10, lineHeight: 16, marginTop: 8 },
-  resultNote: { fontSize: 10, lineHeight: 16, marginTop: 10 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
   btn: { flex: 1, borderWidth: 1, borderRadius: 11, paddingVertical: 10, alignItems: 'center', paddingHorizontal: 8 },
   btnText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },

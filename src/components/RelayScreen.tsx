@@ -43,6 +43,9 @@ interface Props {
   onBack?: () => void;
 }
 
+/** 聊天区每次渲染的消息条数；全部记录仍保存在本机并可完整导出 */
+const MESSAGE_PAGE = 200;
+
 const MEMORY_LIMIT_OPTIONS: { label: string; value: number }[] = [
   { label: '200 条', value: 200 },
   { label: '500 条', value: 500 },
@@ -60,6 +63,10 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
   const [setupStep, setSetupStep] = useState<'shape' | 'tune'>(display.prefs.initialized ? 'shape' : 'tune');
   const x = useRelay();
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  /** 最近一次内容变化时已渲染的总消息数，用于只在新增消息时滚到底部 */
+  const lastMessageTotalRef = useRef(0);
+  /** 聊天区当前渲染多少条最新消息（历史记录可点按钮向前展开） */
+  const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE);
   const [input, setInput] = useState('');
   const [showConfig, setShowConfig] = useState(false);
   const [showPersona, setShowPersona] = useState(false);
@@ -292,6 +299,10 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
   const setAsr = (p: AsrProvider) => x.setVoiceCfg((v) => ({ ...v, asrProvider: p }));
   const setTts = (p: TtsProvider) => x.setVoiceCfg((v) => ({ ...v, ttsProvider: p }));
 
+  const totalMessages = x.messages.length;
+  const hiddenMessages = Math.max(0, totalMessages - visibleCount);
+  const visibleMessages = hiddenMessages > 0 ? x.messages.slice(hiddenMessages) : x.messages;
+
   return (
     <SafeAreaView style={[S.root, { backgroundColor: theme.header }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -348,7 +359,12 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
             ref={scrollRef}
             style={[S.chat, { backgroundColor: theme.screen }]}
             contentContainerStyle={[S.chatContent, display.roundInset ? { paddingHorizontal: display.roundInset } : null]}
-            onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+            onContentSizeChange={() => {
+              if (totalMessages > lastMessageTotalRef.current) {
+                scrollRef.current?.scrollToEnd({ animated: true });
+              }
+              lastMessageTotalRef.current = totalMessages;
+            }}
             keyboardShouldPersistTaps="handled"
           >
             {!x.apiReady ? (
@@ -393,14 +409,27 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
                 </Text>
               </View>
             ) : (
-              x.messages.map((m, i) => (
-                <MessageBubble
-                  key={m.id}
-                  message={m}
-                  theme={theme}
-                  animate={i === x.messages.length - 1 && m.role === 'luyao'}
-                />
-              ))
+              <>
+                {hiddenMessages > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => setVisibleCount((n) => n + MESSAGE_PAGE)}
+                    style={[S.chatMoreBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
+                    accessibilityLabel="查看更早的消息"
+                  >
+                    <Text style={[S.chatMoreText, { color: theme.muted }]}>
+                      {`查看更早的 ${Math.min(hiddenMessages, MESSAGE_PAGE)} 条消息（共 ${totalMessages} 条）`}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+                {visibleMessages.map((m, i) => (
+                  <MessageBubble
+                    key={m.id}
+                    message={m}
+                    theme={theme}
+                    animate={i === visibleMessages.length - 1 && m.role === 'luyao'}
+                  />
+                ))}
+              </>
             )}
           </ScrollView>
 
@@ -905,7 +934,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
 
             <Text style={[S.section, { color: theme.accent }]}>数据导出与导入</Text>
             <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
-              把人设、长期记忆、聊天记录、外观与模型/语音配置打包成 JSON 备份，存到文件或换机导入；导出和导入时，路遥会按当前人设与记忆说一句话。
+              把全部数据打包成一份 JSON 备份：人设、长期记忆、全部聊天记录、外观与显示适配、Live 形象与 Live2D 模型、模型与语音配置；在另一台设备导入即可近乎完整还原路遥。导出和导入时，路遥会按当前人设与记忆说一句话。
             </Text>
             <View style={S.btnRow}>
               <TouchableOpacity
@@ -1024,8 +1053,13 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
               theme={theme}
               relay={x}
               onClose={() => setBackupMode(null)}
+              onFinished={() => {
+                setShowConfig(false);
+                setBackupMode(null);
+              }}
               onImported={async () => {
                 await x.reloadAll();
+                setVisibleCount(MESSAGE_PAGE);
                 const [savedLive, savedInput] = await Promise.all([
                   AsyncStorage.getItem('luyao.defaultLive.v1').catch(() => null),
                   AsyncStorage.getItem('luyao.inputMode.v1').catch(() => null),
@@ -1135,6 +1169,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 11, fontWeight: '600' },
   status: { fontSize: 11, marginTop: 10, letterSpacing: 0.3 },
   chat: { flex: 1 },
+  chatMoreBtn: { alignSelf: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10 },
+  chatMoreText: { fontSize: 10 },
   chatContent: { paddingTop: 14, paddingBottom: 14, paddingHorizontal: 14, flexGrow: 1 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 22 },
   emptyIcon: { width: 74, height: 74, borderRadius: 37, alignItems: 'center', justifyContent: 'center' },

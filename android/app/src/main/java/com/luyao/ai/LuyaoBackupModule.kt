@@ -16,7 +16,7 @@ import java.io.ByteArrayOutputStream
 /**
  * 数据备份文件读写：通过系统文件选择器（SAF）导出 / 导入 JSON 备份。
  * - exportJson：让用户选择保存位置并写入 UTF-8 JSON 文本
- * - importJson：让用户选择备份文件并返回其文本内容（上限 8MB）
+ * - importJson：让用户选择备份文件并返回其文本内容（上限 64MB）
  */
 class LuyaoBackupModule(private val ctx: ReactApplicationContext) :
   ReactContextBaseJavaModule(ctx), ActivityEventListener {
@@ -124,7 +124,7 @@ class LuyaoBackupModule(private val ctx: ReactApplicationContext) :
               val n = input.read(buffer)
               if (n < 0) break
               total += n
-              if (total > MAX_BYTES) throw IllegalStateException("文件过大（超过 8MB）")
+              if (total > MAX_BYTES) throw IllegalStateException("文件过大（超过 ${MAX_BYTES / (1024 * 1024)}MB）")
               out.write(buffer, 0, n)
             }
             out.toByteArray()
@@ -168,6 +168,6 @@ class LuyaoBackupModule(private val ctx: ReactApplicationContext) :
   companion object {
     private const val REQ_EXPORT = 4311
     private const val REQ_IMPORT = 4312
-    private const val MAX_BYTES = 8L * 1024 * 1024
+    private const val MAX_BYTES = 64L * 1024 * 1024
   }
 }
