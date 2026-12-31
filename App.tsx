@@ -34,6 +34,13 @@ export default function App() {
     });
   };
 
+  /** 导入备份后：重新读取外观与显示适配配置，让界面立刻生效 */
+  const reloadAppearance = React.useCallback(async () => {
+    const [a, d] = await Promise.all([loadAppearance(), loadDisplayPrefs()]);
+    setAppearance(a);
+    setPrefs(d);
+  }, []);
+
   const theme = buildTheme(appearance);
   const scheme = isDarkBg(appearance.bg) ? 'dark' : 'light';
   const displayValue = {
@@ -53,7 +60,15 @@ export default function App() {
         fontScale: fontScaleOf(appearance) * displayValue.textScale,
       }}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-        {ready ? <RelayScreen theme={theme} scheme={scheme} appearance={appearance} onChangeAppearance={setAppearance} /> : null}
+        {ready ? (
+          <RelayScreen
+            theme={theme}
+            scheme={scheme}
+            appearance={appearance}
+            onChangeAppearance={setAppearance}
+            onReloadAppearance={reloadAppearance}
+          />
+        ) : null}
       </FontContext.Provider>
     </DisplayContext.Provider>
   );

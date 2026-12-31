@@ -20,6 +20,7 @@ import { TalkButton } from './TalkButton';
 import { Sheet } from './Sheet';
 import { UpdateSheet } from './UpdateSheet';
 import { NoticeDialog } from './NoticeDialog';
+import { BackupSheet } from './BackupSheet';
 import { ColorWheel } from './ColorWheel';
 import { SetupWizard } from './SetupWizard';
 import { useDisplay, useScaledStyles } from '../constants/display';
@@ -36,10 +37,12 @@ interface Props {
   scheme: string | null | undefined;
   appearance: Appearance;
   onChangeAppearance: (a: Appearance) => void;
+  /** 导入备份后重新读取外观与显示适配配置 */
+  onReloadAppearance?: () => Promise<void>;
   onBack?: () => void;
 }
 
-export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onBack }: Props) {
+export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onReloadAppearance, onBack }: Props) {
   const display = useDisplay();
   const S = useScaledStyles(styles);
   const [showSetup, setShowSetup] = useState(!display.prefs.initialized);
@@ -57,6 +60,8 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
   const [updateTab, setUpdateTab] = useState<'update' | 'log'>('update');
   const [notice, setNotice] = useState<NoticeItem | null>(null);
   const [configTab, setConfigTab] = useState<'model' | 'voice' | 'look' | 'more'>('model');
+  /** 数据导出 / 导入弹层：null 表示关闭 */
+  const [backupMode, setBackupMode] = useState<'export' | 'import' | null>(null);
   /** 输入方式：voice=微信式按住说话条，text=文字输入框；由左侧胶囊切换并记住上次选择 */
   const [inputMode, setInputMode] = useState<'voice' | 'text'>('voice');
   const [defaultLive, setDefaultLive] = useState(false);
@@ -810,6 +815,25 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
               </TouchableOpacity>
             </View>
 
+            <Text style={[S.section, { color: theme.accent }]}>数据导出与导入</Text>
+            <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
+              把人设、长期记忆、聊天记录、外观与模型/语音配置打包成 JSON 备份，存到文件或换机导入；导出和导入时，路遥会按当前人设与记忆说一句话。
+            </Text>
+            <View style={S.btnRow}>
+              <TouchableOpacity
+                onPress={() => setBackupMode('export')}
+                style={[S.ghostBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft, flex: 1 }]}
+              >
+                <Text style={[S.ghostText, { color: theme.accent }]}>导出数据</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setBackupMode('import')}
+                style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
+              >
+                <Text style={[S.ghostText, { color: theme.muted }]}>导入数据</Text>
+              </TouchableOpacity>
+            </View>
+
             <Text style={[S.section, { color: theme.accent }]}>诊断日志（最近 {x.diag.length} 条）</Text>
             <View style={[S.diagBox, { backgroundColor: theme.screen, borderColor: theme.border }]}>
               {x.diag.length === 0 ? (
@@ -890,6 +914,26 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onB
             onClose={() => setNotice(null)}
             onUpdate={() => { setUpdateTab('update'); setShowUpdate(true); }}
           />
+          {backupMode ? (
+            <BackupSheet
+              key={backupMode}
+              visible
+              mode={backupMode}
+              theme={theme}
+              relay={x}
+              onClose={() => setBackupMode(null)}
+              onImported={async () => {
+                await x.reloadAll();
+                const [savedLive, savedInput] = await Promise.all([
+                  AsyncStorage.getItem('luyao.defaultLive.v1').catch(() => null),
+                  AsyncStorage.getItem('luyao.inputMode.v1').catch(() => null),
+                ]);
+                setDefaultLive(savedLive === '1');
+                if (savedInput === 'voice' || savedInput === 'text') setInputMode(savedInput);
+                await onReloadAppearance?.();
+              }}
+            />
+          ) : null}
         </View>
       </KeyboardAvoidingView>
 

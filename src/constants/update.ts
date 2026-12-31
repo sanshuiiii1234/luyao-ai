@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.1',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.1',
+    notes: [
+      '新增数据导出与导入：更多页「数据导出与导入」可把人设、长期记忆、聊天记录、外观与显示适配、模型与语音配置打包成 JSON 备份，导出到文件或换机导入',
+      '导出时可选择是否包含 API Key；导入前会预览备份内容（角色、记忆与聊天条数、导出时间）并提示将覆盖本机数据',
+      '导出时路遥会按当前人设与记忆说一句告别的话；导入时会按恢复的人设与记忆说一句「接替、陪伴」的话，模型不可用时回退到固定台词',
+      '导入完成后自动刷新界面：人设、记忆、聊天记录、外观配色、显示适配与语音配置即时生效',
+    ],
+  },
   {
     version: '1.0.0',
     date: '2026-12-31',

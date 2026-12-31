@@ -1,10 +1,10 @@
 {
   "notices": [
     {
-      "id": "2026-12-31-v1.0.0-autodetect-compat",
-      "title": "AI·LuYao v1.0.0 自动识别设备与兼容性增强",
-      "body": "首次启动自动检测设备型号与屏幕形态，自动选择圆屏/方屏/手机并套用推荐整体缩放，直接进入缩放调节；相机与麦克风改为可选硬件，无摄像头手表也能安装，并补充 Wear OS 独立应用声明。\n\n开发者：三水 · 更新反馈群 QQ 762945348 · GitHub：https://github.com/sanshuiiii1234/luyao-ai。点「前往更新」安装新版。",
-      "min_app_version": "1.0.0",
+      "id": "2026-12-31-v1.0.1-backup",
+      "title": "AI·LuYao v1.0.1 数据导出与导入",
+      "body": "更多页新增「数据导出与导入」：可把人设、长期记忆、聊天记录、外观与显示适配、模型与语音配置打包成 JSON 备份，导出到文件或换机导入；导出时可选择是否包含 API Key，导入前会预览并提示覆盖。\n\n导出时路遥会按当前人设与记忆说一句告别的话，导入时会按恢复的人设与记忆说一句接替陪伴的话。\n\n开发者：三水 · 更新反馈群 QQ 762945348 · GitHub：https://github.com/sanshuiiii1234/luyao-ai。点「前往更新」安装新版。",
+      "min_app_version": "1.0.1",
       "action": "update",
       "action_url": ""
     }

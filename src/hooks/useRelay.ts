@@ -202,32 +202,42 @@ export function useRelay() {
     noticeTimerRef.current = setTimeout(() => setNotice((cur) => (cur === text ? null : cur)), 7000);
   }, []);
 
+  /** 从本机存储重新载入全部数据（首次启动与导入备份后都会用到） */
+  const loadFromStorage = useCallback(async () => {
+    const [a, v, o, m, msg, keys] = await Promise.all([
+      storage.loadAgent(),
+      storage.loadVoice(),
+      storage.loadOptions(),
+      storage.loadMemories(),
+      storage.loadMessages(),
+      storage.loadApiKeys(),
+    ]);
+    // 兼容旧版：只有一个全局 apiKey，把它归到当前服务地址对应的槽位
+    const llmSlot = slotOf(a.baseUrl);
+    if (llmSlot && a.apiKey.trim() && !keys.llm[llmSlot]) keys.llm[llmSlot] = a.apiKey;
+    const asrSlot = slotOf(v.asrBaseUrl);
+    if (asrSlot && v.asrApiKey.trim() && !keys.asr[asrSlot]) keys.asr[asrSlot] = v.asrApiKey;
+    apiKeysRef.current = keys;
+    agentRef.current = a;
+    voiceRef.current = v;
+    optionsRef.current = o;
+    memoriesRef.current = m;
+    messagesRef.current = msg;
+    setApiKeys(keys);
+    setAgentCfg(a);
+    setVoiceCfg(v);
+    setOptions(o);
+    setMemories(m);
+    setMessages(msg);
+  }, []);
+
   // 载入本机数据
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [a, v, o, m, msg, keys, rawDiag] = await Promise.all([
-        storage.loadAgent(),
-        storage.loadVoice(),
-        storage.loadOptions(),
-        storage.loadMemories(),
-        storage.loadMessages(),
-        storage.loadApiKeys(),
-        AsyncStorage.getItem(DIAG_KEY).catch(() => null),
-      ]);
+      const rawDiag = await AsyncStorage.getItem(DIAG_KEY).catch(() => null);
+      await loadFromStorage();
       if (!alive) return;
-      // 兼容旧版：只有一个全局 apiKey，把它归到当前服务地址对应的槽位
-      const llmSlot = slotOf(a.baseUrl);
-      if (llmSlot && a.apiKey.trim() && !keys.llm[llmSlot]) keys.llm[llmSlot] = a.apiKey;
-      const asrSlot = slotOf(v.asrBaseUrl);
-      if (asrSlot && v.asrApiKey.trim() && !keys.asr[asrSlot]) keys.asr[asrSlot] = v.asrApiKey;
-      apiKeysRef.current = keys;
-      setApiKeys(keys);
-      setAgentCfg(a);
-      setVoiceCfg(v);
-      setOptions(o);
-      setMemories(m);
-      setMessages(msg);
       if (rawDiag) {
         try {
           const parsed = JSON.parse(rawDiag) as string[];
@@ -242,7 +252,7 @@ export function useRelay() {
       setHydrated(true);
     })();
     return () => { alive = false; };
-  }, []);
+  }, [loadFromStorage]);
 
   useEffect(() => { if (hydrated) storage.saveAgent(agentCfg).catch(() => {}); }, [agentCfg, hydrated]);
   useEffect(() => { if (hydrated) storage.saveApiKeys(apiKeys).catch(() => {}); }, [apiKeys, hydrated]);
@@ -896,6 +906,8 @@ export function useRelay() {
     clearChat, clearMemories, addMemory, removeMemory, applyPreset, applyAsrPreset, runTest, clearDiag,
     runVoiceTest, stopVoiceTest, runAsrCheck,
     updatePersona, resetPersona, clearPersonaMsg, runPersonaFill,
+    /** 导入备份后从本机存储重新载入全部配置与数据 */
+    reloadAll: loadFromStorage,
     flashNotice,
   };
 }
