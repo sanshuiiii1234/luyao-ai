@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, Switch, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Txt as Text } from './Txt';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { VisionInput } from '../types';
 import type { Theme } from '../constants/theme';
-import { useScaledStyles } from '../constants/display';
+import { useDisplay, useScaledStyles } from '../constants/display';
 
 const LIVE_INTERVALS = [2000, 3000, 5000];
 const CHANGE_THRESHOLD = 0.08;
@@ -50,7 +50,16 @@ export function CameraSheet({
   onError,
 }: Props) {
   const S = useScaledStyles(styles);
+  const display = useDisplay();
+  const { width: winW, height: winH } = useWindowDimensions();
   const [permission, requestPermission] = useCameraPermissions();
+
+  // 取景框保持 3:4 竖幅（与相机 4:3 传感器一致），并按窗口大小自适应，避免预览被裁切或超出面板
+  const sheetPadding = Math.round(40 * display.sizeScale);
+  const maxPreviewW = Math.max(140, winW - sheetPadding);
+  const maxPreviewH = Math.min(380 * display.sizeScale, Math.max(190, winH * 0.42));
+  const previewHeight = Math.round(Math.max(160, Math.min(maxPreviewH, maxPreviewW / 0.75)));
+  const previewWidth = Math.round(previewHeight * 0.75);
   const [facing, setFacing] = useState<'front' | 'back'>('front');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -280,11 +289,12 @@ export function CameraSheet({
 
   return (
     <View>
-      <View style={[S.previewWrap, { borderColor: theme.border, backgroundColor: '#0E120F' }]}>
+      <View style={[S.previewWrap, { width: previewWidth, height: previewHeight, borderColor: theme.border, backgroundColor: '#0E120F' }]}>
         <CameraView
           ref={cameraRef}
-          style={S.preview}
+          style={[S.preview, { borderRadius: S.previewWrap.borderRadius }]}
           facing={facing}
+          ratio="4:3"
           animateShutter={false}
           pictureSize={pictureSize}
           onCameraReady={handleCameraReady}
@@ -296,7 +306,7 @@ export function CameraSheet({
             <View style={S.captionHead}>
               <Animated.View style={[S.liveDot, { backgroundColor: theme.accent, opacity: pulse }]} />
               <Text style={S.captionLabel}>
-                {liveError ? '实时看见中断' : thinking ? '正在看…' : caption ? '此刻看见' : '实时看见已开启'}
+                {liveError ? '实时看见中断' : thinking ? '正在看…' : caption ? '路遥现在看到的' : '实时看见已开启'}
               </Text>
             </View>
             <Text style={S.captionText}>
@@ -337,9 +347,11 @@ export function CameraSheet({
       <View style={[S.liveCard, { borderColor: theme.border, backgroundColor: theme.accentSoft }]}>
         <View style={S.liveRow}>
           <View style={S.liveTitleWrap}>
-            <Text style={[S.liveTitle, { color: theme.ink }]}>实时看见</Text>
+            <Text style={[S.liveTitle, { color: theme.ink }]}>实时看见（让她一直看）</Text>
             <Text style={[S.liveSub, { color: theme.muted }]}>
-              {liveAvailable ? '持续取帧，画面变了才问她' : '需先在「设置」接入支持视觉的 Agent'}
+              {liveAvailable
+                ? '打开后每隔几秒自动看一眼；画面有变化时，路遥会说出她看到了什么，可一键记进长期记忆'
+                : '需先在「设置」接入支持视觉的大模型'}
             </Text>
           </View>
           <Switch
@@ -402,8 +414,8 @@ export function CameraSheet({
 
       <Text style={[S.hint, { color: theme.faint }]}>
         {live
-          ? '实时看见是“按间隔取帧”的准实时：每一帧都会发给你配置的 Agent，画面没变时会本地跳过以省调用。'
-          : '按下快门会把这一帧和你的问题一起发给 Agent；打开「实时看见」可让她持续留意画面变化。'}
+          ? '实时看见相当于把摄像头当成路遥的眼睛：每隔几秒拍一张发给你配置的视觉模型，只有画面明显变化时才真正提问（省调用次数）；她的观察显示在取景框上方，点「记住此刻」才会写进长期记忆。关闭开关或离开此页立即停止。'
+          : '两种用法：按中间快门＝拍一张单张问她「这是什么」；打开「实时看见」＝让她持续盯着画面，有变化就主动告诉你看到什么。'}
       </Text>
     </View>
   );
@@ -415,8 +427,8 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 8 },
   primaryBtn: { marginTop: 18, borderRadius: 12, borderWidth: 1, paddingHorizontal: 18, paddingVertical: 11 },
   primaryText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  previewWrap: { height: 340, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
-  preview: { flex: 1 },
+  previewWrap: { alignSelf: 'center', borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  preview: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%', overflow: 'hidden' },
   captionBox: {
     position: 'absolute', left: 10, right: 10, top: 10,
     borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8,

@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.3';
+export const APP_VERSION = '1.0.4';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,16 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.4',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.4',
+    notes: [
+      '修复相机取景画面超出范围：取景框改为按屏幕自适应的 3:4 竖幅并居中显示，相机预览改用完整适配（不再放大裁切），画面与圆角边界严格限制在取景框内',
+      '重写「实时看见」说明：它相当于把摄像头当成路遥的眼睛——每隔几秒自动看一眼，画面有变化时路遥会说出看到的内容；只有点「记住此刻」才会写进长期记忆，关闭开关或离开相机立即停止取帧',
+      '相机页文案区分两种用法：按快门是「拍一张单张问她」，打开实时看见是「让她持续留意画面变化」',
+    ],
+  },
   {
     version: '1.0.3',
     date: '2026-12-31',
