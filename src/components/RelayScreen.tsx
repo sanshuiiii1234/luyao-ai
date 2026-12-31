@@ -46,6 +46,13 @@ interface Props {
 /** 聊天区每次渲染的消息条数；全部记录仍保存在本机并可完整导出 */
 const MESSAGE_PAGE = 200;
 
+const THINKING_OPTIONS: { key: 'off' | 'low' | 'medium' | 'high'; label: string }[] = [
+  { key: 'off', label: '关闭' },
+  { key: 'low', label: '标准' },
+  { key: 'medium', label: '深度' },
+  { key: 'high', label: '极致' },
+];
+
 const MEMORY_LIMIT_OPTIONS: { label: string; value: number }[] = [
   { label: '200 条', value: 200 },
   { label: '500 条', value: 500 },
@@ -607,6 +614,25 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
                 thumbColor="#FFFFFF"
               />
             </View>
+            <Text style={[S.label, { color: theme.muted, marginTop: 12 }]}>思考强度（深度思索）</Text>
+            <View style={S.segRow}>
+              {THINKING_OPTIONS.map((opt) => {
+                const active = (x.agentCfg.thinking ?? 'off') === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    onPress={() => x.setAgentCfg((c) => ({ ...c, thinking: opt.key }))}
+                    style={[S.segBtn, { borderColor: active ? theme.accent : theme.border, backgroundColor: active ? theme.accentSoft : theme.screen }]}
+                    accessibilityLabel={`思考强度 ${opt.label}`}
+                  >
+                    <Text style={[S.segText, { color: active ? theme.accent : theme.muted }]}>{opt.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={[S.note, { color: theme.faint }]}>
+              默认「关闭」。选「标准 / 深度 / 极致」后，支持思考的模型（GLM-4.5+、Qwen3、o 系列等）会先多想一会儿再作答，越深越慢、越费额度；不支持的模型会自动按普通模式回答并提示，不会让对话失败。
+            </Text>
             <View style={S.btnRow}>
               <TouchableOpacity
                 onPress={() => { void x.runTest(); }}

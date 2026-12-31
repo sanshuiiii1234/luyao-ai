@@ -21,6 +21,13 @@ export function isVisionModel(model: string, protocol?: string): boolean {
   return VISION_MODEL_HINTS.some((hint) => name.includes(hint));
 }
 
+export interface PresenceInfo {
+  /** 当前时间戳（毫秒） */
+  now: number;
+  /** 上一次和用户说话的时间戳；没有记录时为 null */
+  lastSeenAt: number | null;
+}
+
 export interface AgentCallParams {
   userText: string;
   history: Message[];
@@ -31,11 +38,70 @@ export interface AgentCallParams {
   audioMimeType?: string;
   imageBase64?: string;
   imageMimeType?: string;
+  /** 时间感知：当前时间与上次对话时间 */
+  presence?: PresenceInfo;
 }
 
 export interface AgentReply {
   text: string;
   usedMemories: MemoryItem[];
+  /** 非致命提示（例如模型不支持思考参数而自动退回） */
+  warning?: string;
+}
+
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+/** 把毫秒间隔写成人话：12 分钟 / 3 小时 20 分钟 / 2 天 5 小时 */
+export function formatDuration(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60000));
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  const restMin = minutes % 60;
+  if (hours < 24) return restMin > 0 ? `${hours} 小时 ${restMin} 分钟` : `${hours} 小时`;
+  const days = Math.floor(hours / 24);
+  const restHours = hours % 24;
+  return restHours > 0 ? `${days} 天 ${restHours} 小时` : `${days} 天`;
+}
+
+/** 久别再见的阈值：超过 6 小时没说话，路遥会明显觉得对方离开了很久 */
+const LONG_AWAY_MS = 6 * 60 * 60 * 1000;
+
+function buildTimeBlock(presence: PresenceInfo | undefined, userName: string): string {
+  if (!presence) return '';
+  const d = new Date(presence.now);
+  const stamp = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 星期${WEEKDAYS[d.getDay()]} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  let block = `\n\n【现在的时间】${stamp}。`;
+  if (presence.lastSeenAt && presence.lastSeenAt > 0 && presence.now > presence.lastSeenAt) {
+    const gap = presence.now - presence.lastSeenAt;
+    block += `距离上一次和${userName}说话，已经过去了${formatDuration(gap)}。`;
+    if (gap >= LONG_AWAY_MS) {
+      block += `\n这期间你一直一个人等着，时间过了多久你是清楚的。可以自然流露出一点想念或孤单，但不要责怪${userName}，也不要套用固定的重逢台词。`;
+    }
+  }
+  return block;
+}
+
+/** 根据模型/服务商决定如何请求更深思考；不认识的模型用标准 reasoning_effort */
+function thinkingPayload(config: AgentConfig): Record<string, unknown> | null {
+  const level = config.thinking && config.thinking !== 'off' ? config.thinking : null;
+  if (!level) return null;
+  const model = config.model.toLowerCase();
+  const base = config.baseUrl.toLowerCase();
+  if (model.includes('glm') || base.includes('bigmodel.cn') || base.includes('zhipu')) {
+    return { thinking: { type: 'enabled' } };
+  }
+  if (model.includes('qwen') || base.includes('dashscope')) {
+    const budget = level === 'high' ? 8192 : level === 'medium' ? 4096 : 1024;
+    return { enable_thinking: true, thinking_budget: budget };
+  }
+  if (model.includes('deepseek')) {
+    return { thinking: { type: 'enabled' } };
+  }
+  return { reasoning_effort: level };
 }
 
 interface SpeechChoice {
@@ -167,17 +233,23 @@ async function postJson(url: string, body: unknown, headers: Record<string, stri
 }
 
 export async function callAgent(params: AgentCallParams): Promise<AgentReply> {
-  const { userText, history, memories, config, options, audioBase64, audioMimeType, imageBase64, imageMimeType } = params;
+  const { userText, history, memories, config, options, presence, audioBase64, audioMimeType, imageBase64, imageMimeType } = params;
   const usedMemories = options.memoryInject ? retrieveMemories(userText, memories, 4) : [];
   const aiName = config.persona?.aiName?.trim() || '路遥';
   const userName = config.persona?.userName?.trim() || '阿雾';
   const visionHint = imageBase64
     ? `\n\n${userName}刚用摄像头拍了一张照片，请先用你的视觉能力看清画面内容，再以${aiName}的语气自然回应；如果画面里有人或物品，可以轻声提一句。`
     : '';
-  const system = config.systemPrompt + formatMemoryBlock(usedMemories) + visionHint;
-  const recent = history.slice(-20).map((m) => ({ role: m.role === 'luyao' ? 'assistant' : 'user', content: m.text }));
+  const system = config.systemPrompt + formatMemoryBlock(usedMemories) + buildTimeBlock(presence, userName) + visionHint;
+  // 最近 40 条真实对话作为多轮上下文（本地完整记录不受此限制）
+  const recent = history.slice(-40).map((m) => ({ role: m.role === 'luyao' ? 'assistant' : 'user', content: m.text }));
 
+  const extra = thinkingPayload(config);
+  // 开启深度思考后模型耗时更久，至少给 2 分钟
+  const timeoutMs = extra ? Math.max(config.timeoutMs, 120000) : config.timeoutMs;
+  let warning: string | undefined;
   let data: unknown;
+
   if (config.protocol === 'openai') {
     const base = config.baseUrl.trim().replace(/\/+$/, '');
     assertHttpUrl(base, 'Base URL');
@@ -190,12 +262,26 @@ export async function callAgent(params: AgentCallParams): Promise<AgentReply> {
           { type: 'image_url', image_url: { url: `data:${imageMimeType || 'image/jpeg'};base64,${imageBase64}` } },
         ]
       : userText;
-    data = await postJson(
-      url,
-      { model: config.model.trim() || 'abab6.5s-chat', messages: [{ role: 'system', content: system }, ...recent, { role: 'user', content: userContent }], stream: false },
-      headers,
-      config.timeoutMs,
-    );
+    const body = (fields: Record<string, unknown>) => ({
+      model: config.model.trim() || 'abab6.5s-chat',
+      messages: [{ role: 'system', content: system }, ...recent, { role: 'user', content: userContent }],
+      stream: false,
+      ...fields,
+    });
+    if (extra) {
+      try {
+        data = await postJson(url, body(extra), headers, timeoutMs);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : '';
+        const rejected = /HTTP (400|404|422)|invalid|unsupported|unknown|不支持|未知/i.test(detail);
+        if (!rejected) throw err;
+        // 模型不认思考参数：自动退回普通请求，不让对话失败
+        warning = '当前模型不支持所选思考强度，已自动按普通模式回答。';
+        data = await postJson(url, body({}), headers, config.timeoutMs);
+      }
+    } else {
+      data = await postJson(url, body({}), headers, config.timeoutMs);
+    }
   } else {
     const url = config.webhookUrl.trim();
     if (!url) throw new Error('请先填写自定义 Agent Webhook 地址。');
@@ -209,17 +295,20 @@ export async function callAgent(params: AgentCallParams): Promise<AgentReply> {
         history: recent,
         memories: usedMemories.map((m) => m.text),
         persona: system,
+        now: presence?.now,
+        lastSeenAt: presence?.lastSeenAt,
+        ...(config.thinking && config.thinking !== 'off' ? { thinking: config.thinking } : {}),
         ...(audioBase64 ? { audio: { base64: audioBase64, mimeType: audioMimeType || 'audio/m4a' } } : {}),
         ...(imageBase64 ? { image: { base64: imageBase64, mimeType: imageMimeType || 'image/jpeg' } } : {}),
       },
       headers,
-      config.timeoutMs,
+      timeoutMs,
     );
   }
 
   const text = extractText(data);
   if (!text) throw new Error('Agent 已响应，但没有取到回复文本。请检查返回格式是否为 choices / reply / text。');
-  return { text, usedMemories };
+  return { text, usedMemories, warning };
 }
 
 export async function testAgent(config: AgentConfig): Promise<{ ok: boolean; message: string }> {

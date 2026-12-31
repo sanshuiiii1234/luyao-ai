@@ -261,6 +261,9 @@ function normalizeAgent(raw: unknown): AgentConfig {
     timeoutMs: clampNum(src.timeoutMs, 5000, 120000, DEFAULT_AGENT_CONFIG.timeoutMs),
   };
   if (typeof src.vision === 'boolean') agent.vision = src.vision;
+  if (src.thinking === 'low' || src.thinking === 'medium' || src.thinking === 'high' || src.thinking === 'off') {
+    agent.thinking = src.thinking;
+  }
   return agent;
 }
 

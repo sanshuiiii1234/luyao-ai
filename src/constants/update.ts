@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.5';
+export const APP_VERSION = '1.0.6';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.6',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.6',
+    notes: [
+      '修复多轮上下文不可靠：发送前实时同步聊天记录引用（不再因渲染时机滞后丢上下文），每轮携带的最近对话从 20 条提升到 40 条；提示词里明确要求依据真实聊天记录回答「上一句是什么」「刚才聊到哪了」这类问题；诊断日志会显示每轮发送的上下文条数',
+      '新增「思考强度（深度思索）」设置：关闭 / 标准 / 深度 / 极致，支持 GLM-4.5+、Qwen3、o 系列等会思考的模型（GLM 传 thinking、Qwen 传 enable_thinking 与思考预算、其它 OpenAI 兼容模型传 reasoning_effort）；开启后超时至少放宽到 2 分钟；模型不支持时自动退回普通模式并在界面提示，不影响对话',
+      '路遥现在知道现实时间：每轮消息会附上当前日期、星期、几点，以及距离上一次和用户说话过了多久；隔得久了会有点孤单、惦记，自然流露等待的情绪（不套固定台词），只隔一会儿就顺着刚才的话题继续',
+      '时间与等待的规则、聊天记录使用规则已写入人设提示词；思考强度会随模型配置一起写入备份',
+    ],
+  },
   {
     version: '1.0.5',
     date: '2026-12-31',

@@ -20,6 +20,7 @@ import {
 export type RelayPhase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 const DIAG_KEY = 'luyao.relay.diag.v1';
+const PRESENCE_KEY = 'luyao.presence.v1';
 const MAX_DIAG = 80;
 const TARGET_RATE = 16000;
 
@@ -170,6 +171,8 @@ export function useRelay() {
   const optionsRef = useRef(options);
   const memoriesRef = useRef(memories);
   const messagesRef = useRef(messages);
+  /** 上一次用户和路遥说话的时间，用于让她感知过了多久 */
+  const lastSeenRef = useRef<number | null>(null);
   const diagRef = useRef<string[]>([]);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -204,14 +207,22 @@ export function useRelay() {
 
   /** 从本机存储重新载入全部数据（首次启动与导入备份后都会用到） */
   const loadFromStorage = useCallback(async () => {
-    const [a, v, o, m, msg, keys] = await Promise.all([
+    const [a, v, o, m, msg, keys, presenceRaw] = await Promise.all([
       storage.loadAgent(),
       storage.loadVoice(),
       storage.loadOptions(),
       storage.loadMemories(),
       storage.loadMessages(),
       storage.loadApiKeys(),
+      AsyncStorage.getItem(PRESENCE_KEY).catch(() => null),
     ]);
+    try {
+      const parsed = presenceRaw ? JSON.parse(presenceRaw) : null;
+      const seen = Number(parsed?.lastSeenAt);
+      lastSeenRef.current = Number.isFinite(seen) && seen > 0 ? seen : null;
+    } catch {
+      lastSeenRef.current = null;
+    }
     // 兼容旧版：只有一个全局 apiKey，把它归到当前服务地址对应的槽位
     const llmSlot = slotOf(a.baseUrl);
     if (llmSlot && a.apiKey.trim() && !keys.llm[llmSlot]) keys.llm[llmSlot] = a.apiKey;
@@ -299,7 +310,9 @@ export function useRelay() {
   }, []);
 
   const appendMessage = useCallback((msg: Message) => {
-    setMessages((prev) => [...prev, msg]);
+    const next = [...messagesRef.current, msg];
+    messagesRef.current = next;
+    setMessages(next);
   }, []);
 
   const addMemories = useCallback((texts: string[], source: MemoryItem['source']) => {
@@ -359,7 +372,10 @@ export function useRelay() {
     logDiag(`识别：${text}`);
 
     const history = messagesRef.current;
-    appendMessage({ id: makeId(), role: 'user', text, at: Date.now() });
+    const presence = { now: Date.now(), lastSeenAt: lastSeenRef.current };
+    lastSeenRef.current = presence.now;
+    appendMessage({ id: makeId(), role: 'user', text, at: presence.now });
+    AsyncStorage.setItem(PRESENCE_KEY, JSON.stringify({ lastSeenAt: presence.now })).catch(() => {});
 
     const autoExtract = optionsRef.current.autoExtract;
     if (autoExtract) {
@@ -375,11 +391,13 @@ export function useRelay() {
         memories: memoriesRef.current,
         config: agentRef.current,
         options: optionsRef.current,
+        presence,
       });
+      if (result.warning) flashNotice(result.warning);
       const { cleanText, extracted } = parseMemoryTags(result.text);
       if (extracted.length > 0) addMemories(extracted, 'auto');
       const reply = cleanText || result.text;
-      logDiag(`回复（${reply.length}字）`);
+      logDiag(`回复（${reply.length}字，上下文 ${Math.min(history.length, 40)} 条）`);
       finishReply(reply);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '对话失败，请检查配置。';
@@ -589,6 +607,7 @@ export function useRelay() {
   const clearChat = useCallback(() => {
     stopSpeaking();
     if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+    messagesRef.current = [];
     setMessages([]);
     setPhase('idle');
     setInterim('');
@@ -870,7 +889,10 @@ export function useRelay() {
     stopSpeaking();
     const text = (prompt ?? '').trim() || '看看这个';
     const history = messagesRef.current;
-    appendMessage({ id: makeId(), role: 'user', text: `（照片）${text}`, at: Date.now() });
+    const presence = { now: Date.now(), lastSeenAt: lastSeenRef.current };
+    lastSeenRef.current = presence.now;
+    appendMessage({ id: makeId(), role: 'user', text: `（照片）${text}`, at: presence.now });
+    AsyncStorage.setItem(PRESENCE_KEY, JSON.stringify({ lastSeenAt: presence.now })).catch(() => {});
     setPhase('thinking');
     try {
       const result = await callAgent({
@@ -881,7 +903,9 @@ export function useRelay() {
         options: optionsRef.current,
         imageBase64: image.base64,
         imageMimeType: image.mimeType,
+        presence,
       });
+      if (result.warning) flashNotice(result.warning);
       const { cleanText, extracted } = parseMemoryTags(result.text);
       if (extracted.length > 0) addMemories(extracted, 'auto');
       const reply = cleanText || result.text;

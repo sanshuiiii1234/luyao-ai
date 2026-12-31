@@ -55,6 +55,8 @@ export interface AgentConfig {
   timeoutMs: number;
   /** 模型是否支持视觉（「看看」拍照提问）；不填则按模型名自动判断 */
   vision?: boolean;
+  /** 思考强度：off 关闭（默认），其余会向支持的模型请求更深思考 */
+  thinking?: 'off' | 'low' | 'medium' | 'high';
 }
 
 export type AsrProvider = 'off' | 'system' | 'local' | 'openai';
