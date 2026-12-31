@@ -300,7 +300,7 @@ export async function testAgent(config: AgentConfig): Promise<{ ok: boolean; mes
       history: [],
       memories: [],
       config: probe,
-      options: { memoryInject: false, autoExtract: false, voiceInput: false, voiceOutput: false, handsFree: false },
+      options: { memoryInject: false, autoExtract: false, voiceInput: false, voiceOutput: false, handsFree: false, memoryLimit: 1000 },
     });
     const cost = ((Date.now() - startedAt) / 1000).toFixed(1);
     return {

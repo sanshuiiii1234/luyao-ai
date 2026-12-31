@@ -82,6 +82,8 @@ export interface AppOptions {
   voiceOutput: boolean;
   /** 免按键连续对话：持续拾音、自动断句（仅 App 端） */
   handsFree: boolean;
+  /** 长期记忆最多保存条数；0 表示不限（由用户自己决定） */
+  memoryLimit: number;
 }
 
 export interface DemoScenario {

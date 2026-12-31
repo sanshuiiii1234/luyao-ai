@@ -312,7 +312,8 @@ export function useRelay() {
         if (next.some((m) => m.text === clean)) continue;
         next.push(createMemory(clean, source));
       }
-      return next.slice(-200);
+      const limit = optionsRef.current.memoryLimit;
+      return limit > 0 ? next.slice(-limit) : next;
     });
   }, []);
 
@@ -602,6 +603,18 @@ export function useRelay() {
   const addMemory = useCallback((text: string) => {
     addMemories([text], 'manual');
   }, [addMemories]);
+
+  /** 调整长期记忆保存上限：0 表示不限；调低时只保留最近的条目 */
+  const applyMemoryLimit = useCallback((limit: number) => {
+    const safe = Number.isFinite(limit) && limit >= 0 ? Math.min(20000, Math.floor(limit)) : DEFAULT_OPTIONS.memoryLimit;
+    setOptions((prev) => {
+      const next = { ...prev, memoryLimit: safe };
+      optionsRef.current = next;
+      return next;
+    });
+    setMemories((prev) => (safe > 0 && prev.length > safe ? prev.slice(-safe) : prev));
+    logDiag(safe > 0 ? `记忆保存上限设为 ${safe} 条` : '记忆保存上限设为不限');
+  }, [logDiag]);
 
   const removeMemory = useCallback((id: string) => {
     setMemories((prev) => prev.filter((m) => m.id !== id));
@@ -903,7 +916,7 @@ export function useRelay() {
     personaBusy, personaMsg,
     apiReady, canVoice, statusText, visionSupported, autoVision,
     startRecording, finishRecording, sendText, sendImage, observeLive,
-    clearChat, clearMemories, addMemory, removeMemory, applyPreset, applyAsrPreset, runTest, clearDiag,
+    clearChat, clearMemories, addMemory, removeMemory, applyMemoryLimit, applyPreset, applyAsrPreset, runTest, clearDiag,
     runVoiceTest, stopVoiceTest, runAsrCheck,
     updatePersona, resetPersona, clearPersonaMsg, runPersonaFill,
     /** 导入备份后从本机存储重新载入全部配置与数据 */

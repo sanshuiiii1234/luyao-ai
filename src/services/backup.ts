@@ -272,12 +272,14 @@ function normalizeVoice(raw: unknown): VoiceConfig {
 
 function normalizeOptions(raw: unknown): AppOptions {
   const src = isObj(raw) ? raw : {};
+  const limit = num(src.memoryLimit, DEFAULT_OPTIONS.memoryLimit);
   return {
     memoryInject: typeof src.memoryInject === 'boolean' ? src.memoryInject : DEFAULT_OPTIONS.memoryInject,
     autoExtract: typeof src.autoExtract === 'boolean' ? src.autoExtract : DEFAULT_OPTIONS.autoExtract,
     voiceInput: typeof src.voiceInput === 'boolean' ? src.voiceInput : DEFAULT_OPTIONS.voiceInput,
     voiceOutput: typeof src.voiceOutput === 'boolean' ? src.voiceOutput : DEFAULT_OPTIONS.voiceOutput,
     handsFree: typeof src.handsFree === 'boolean' ? src.handsFree : DEFAULT_OPTIONS.handsFree,
+    memoryLimit: limit >= 0 ? Math.min(20000, Math.floor(limit)) : DEFAULT_OPTIONS.memoryLimit,
   };
 }
 
@@ -297,7 +299,7 @@ function normalizeMemories(raw: unknown): MemoryItem[] {
       source: item.source === 'auto' || item.source === 'demo' ? item.source : 'manual',
     });
   }
-  return out.slice(-500);
+  return out.slice(-20000);
 }
 
 function normalizeMessages(raw: unknown): Message[] {
@@ -490,7 +492,7 @@ export async function generateBackupLine(params: {
       history: [],
       memories: [],
       config,
-      options: { memoryInject: false, autoExtract: false, voiceInput: false, voiceOutput: false, handsFree: false },
+      options: { memoryInject: false, autoExtract: false, voiceInput: false, voiceOutput: false, handsFree: false, memoryLimit: DEFAULT_OPTIONS.memoryLimit },
     });
     const line = cleanLine(reply.text);
     if (!line) return { line: fallbackBackupLine(kind), fallback: true };

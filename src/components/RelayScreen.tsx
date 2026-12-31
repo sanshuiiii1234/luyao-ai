@@ -20,6 +20,7 @@ import { TalkButton } from './TalkButton';
 import { Sheet } from './Sheet';
 import { UpdateSheet } from './UpdateSheet';
 import { NoticeDialog } from './NoticeDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { BackupSheet } from './BackupSheet';
 import { ColorWheel } from './ColorWheel';
 import { SetupWizard } from './SetupWizard';
@@ -42,6 +43,15 @@ interface Props {
   onBack?: () => void;
 }
 
+const MEMORY_LIMIT_OPTIONS: { label: string; value: number }[] = [
+  { label: '200 条', value: 200 },
+  { label: '500 条', value: 500 },
+  { label: '1000 条', value: 1000 },
+  { label: '2000 条', value: 2000 },
+  { label: '5000 条', value: 5000 },
+  { label: '不限', value: 0 },
+];
+
 export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onReloadAppearance, onBack }: Props) {
   const display = useDisplay();
   const S = useScaledStyles(styles);
@@ -62,9 +72,18 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
   const [configTab, setConfigTab] = useState<'model' | 'voice' | 'look' | 'more'>('model');
   /** 数据导出 / 导入弹层：null 表示关闭 */
   const [backupMode, setBackupMode] = useState<'export' | 'import' | null>(null);
+  /** 二次确认弹窗：所有清除 / 删除 / 恢复默认操作都先经过这里 */
+  const [confirmAsk, setConfirmAsk] = useState<{
+    title: string;
+    message?: string;
+    confirmLabel?: string;
+    onConfirm: () => void;
+  } | null>(null);
   /** 输入方式：voice=微信式按住说话条，text=文字输入框；由左侧胶囊切换并记住上次选择 */
   const [inputMode, setInputMode] = useState<'voice' | 'text'>('voice');
   const [defaultLive, setDefaultLive] = useState(false);
+  /** 记忆列表是否展开显示全部（默认只展示最近 30 条） */
+  const [showAllMemories, setShowAllMemories] = useState(false);
   const [accentDraft, setAccentDraft] = useState(appearance.accent);
   const [bgDraft, setBgDraft] = useState(appearance.bg);
   const [headerDraft, setHeaderDraft] = useState(appearance.header || '');
@@ -761,7 +780,12 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
             )}
             <Text style={[S.note, { color: theme.faint }]}>主色影响按键与强调元素，底色影响页面背景，顶栏色可独立指定或自动跟随；支持预设色块、颜料盘与 HEX 输入，改完立刻生效并保存在本机。</Text>
             <TouchableOpacity
-              onPress={() => updateAppearance(DEFAULT_APPEARANCE)}
+              onPress={() => setConfirmAsk({
+                title: '恢复默认淡粉外观？',
+                message: '当前的主色、底色与顶栏色会被默认配色覆盖。',
+                confirmLabel: '恢复默认',
+                onConfirm: () => updateAppearance(DEFAULT_APPEARANCE),
+              })}
               style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 12 }]}
             >
               <Text style={[S.ghostText, { color: theme.muted }]}>恢复默认淡粉外观</Text>
@@ -788,27 +812,91 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
             <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
               每轮会从你说的话里抽取值得记住的事，也会解析路遥回复里的 [[记忆]] 行；只发给当前配置的模型。
             </Text>
+            <Text style={[S.note, { color: theme.muted, marginTop: 8 }]}>
+              {x.options.memoryLimit > 0
+                ? `最多保存 ${x.options.memoryLimit} 条，超出后自动删除最早的记忆；保存多少由你决定。`
+                : '当前不限制保存条数，记忆会一直累积（仍受设备存储空间限制）。'}
+            </Text>
+            <View style={S.presetRow}>
+              {MEMORY_LIMIT_OPTIONS.map((opt) => {
+                const active = (x.options.memoryLimit || 0) === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    onPress={() => {
+                      if (opt.value > 0 && x.memories.length > opt.value) {
+                        setConfirmAsk({
+                          title: '减少记忆保存上限？',
+                          message: `当前有 ${x.memories.length} 条记忆，设为 ${opt.label} 后会自动删除较早的 ${x.memories.length - opt.value} 条，无法恢复。`,
+                          confirmLabel: '调整并删除',
+                          onConfirm: () => x.applyMemoryLimit(opt.value),
+                        });
+                      } else {
+                        x.applyMemoryLimit(opt.value);
+                      }
+                    }}
+                    style={[
+                      S.limitBtn,
+                      {
+                        borderColor: active ? theme.accent : theme.border,
+                        backgroundColor: active ? theme.accentSoft : theme.screen,
+                      },
+                    ]}
+                  >
+                    <Text style={[S.limitText, { color: active ? theme.accent : theme.muted }]}>{opt.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
             {x.memories.length === 0 ? (
               <Text style={[S.note, { color: theme.faint }]}>还没有记忆，多聊几轮就会有了。</Text>
             ) : (
-              x.memories.slice(-30).reverse().map((m) => (
+              <>
+              {(showAllMemories ? x.memories : x.memories.slice(-30)).slice().reverse().map((m) => (
                 <View key={m.id} style={[S.memRow, { borderColor: theme.border }]}>
                   <Text style={[S.memText, { color: theme.ink }]} numberOfLines={2}>{m.text}</Text>
-                  <TouchableOpacity onPress={() => x.removeMemory(m.id)}>
+                  <TouchableOpacity onPress={() => setConfirmAsk({
+                    title: '删除这条记忆？',
+                    message: m.text,
+                    confirmLabel: '删除',
+                    onConfirm: () => x.removeMemory(m.id),
+                  })}>
                     <Text style={[S.memDel, { color: theme.faint }]}>删除</Text>
                   </TouchableOpacity>
                 </View>
               ))
+              }
+              {x.memories.length > 30 ? (
+                <TouchableOpacity
+                  onPress={() => setShowAllMemories((v) => !v)}
+                  style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 6 }]}
+                >
+                  <Text style={[S.ghostText, { color: theme.accent }]}>
+                    {showAllMemories ? `收起，只显示最近 30 条` : `展开全部 ${x.memories.length} 条记忆`}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+              </>
             )}
             <View style={S.btnRow}>
               <TouchableOpacity
-                onPress={x.clearMemories}
+                onPress={() => setConfirmAsk({
+                  title: '清空全部记忆？',
+                  message: `将删除本机保存的 ${x.memories.length} 条长期记忆，路遥之后不会再记得这些事。`,
+                  confirmLabel: '清空记忆',
+                  onConfirm: x.clearMemories,
+                })}
                 style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
               >
                 <Text style={[S.ghostText, { color: theme.danger }]}>清空记忆</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={x.clearChat}
+                onPress={() => setConfirmAsk({
+                  title: '清空聊天记录？',
+                  message: `将删除当前设备上的 ${x.messages.length} 条对话消息，无法恢复。`,
+                  confirmLabel: '清空记录',
+                  onConfirm: x.clearChat,
+                })}
                 style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, flex: 1 }]}
               >
                 <Text style={[S.ghostText, { color: theme.accent }]}>清空聊天记录</Text>
@@ -843,7 +931,12 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
               ))}
             </View>
             <TouchableOpacity
-              onPress={x.clearDiag}
+              onPress={() => setConfirmAsk({
+                title: '清空诊断日志？',
+                message: `将删除最近记录的 ${x.diag.length} 条诊断事件，仅影响问题排查。`,
+                confirmLabel: '清空日志',
+                onConfirm: x.clearDiag,
+              })}
               style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen, marginTop: 8 }]}
             >
               <Text style={[S.ghostText, { color: theme.muted }]}>清空日志</Text>
@@ -913,6 +1006,15 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
             theme={theme}
             onClose={() => setNotice(null)}
             onUpdate={() => { setUpdateTab('update'); setShowUpdate(true); }}
+          />
+          <ConfirmDialog
+            visible={!!confirmAsk}
+            title={confirmAsk?.title ?? ''}
+            message={confirmAsk?.message}
+            confirmLabel={confirmAsk?.confirmLabel}
+            theme={theme}
+            onCancel={() => setConfirmAsk(null)}
+            onConfirm={() => { confirmAsk?.onConfirm(); setConfirmAsk(null); }}
           />
           {backupMode ? (
             <BackupSheet
@@ -1088,6 +1190,8 @@ const styles = StyleSheet.create({
   memText: { flex: 1, fontSize: 12, lineHeight: 17 },
   memDel: { fontSize: 11, fontWeight: '600' },
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  limitBtn: { borderWidth: 1, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 6 },
+  limitText: { fontSize: 11, fontWeight: '700' },
   primaryBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
   primaryText: { fontSize: 12, fontWeight: '700' },
   ghostBtn: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center' },

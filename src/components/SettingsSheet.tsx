@@ -5,6 +5,7 @@ import type { AgentConfig, AppOptions, VoiceConfig } from '../types';
 import type { Theme } from '../constants/theme';
 import { isBreezeVoice } from '../services/voice';
 import { useScaledStyles } from '../constants/display';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface Props {
   theme: Theme;
@@ -306,14 +307,20 @@ export function SettingsSheet({
       <Toggle label="免按键连续对话" sub="像盒子一样：自动听、自动断句、自己说；按一下可打断" value={options.handsFree} onChange={(v) => patchOptions({ handsFree: v })} theme={theme} />
 
       <TouchableOpacity
-        onPress={() => {
-          if (confirmClear) { onClearAll(); setConfirmClear(false); }
-          else setConfirmClear(true);
-        }}
+        onPress={() => setConfirmClear(true)}
         style={[S.clearBtn, { borderColor: theme.danger }]}
       >
-        <Text style={[S.clearText, { color: theme.danger }]}>{confirmClear ? '再次点击确认清除全部本机数据' : '清除本机记忆、对话与配置'}</Text>
+        <Text style={[S.clearText, { color: theme.danger }]}>清除本机记忆、对话与配置</Text>
       </TouchableOpacity>
+      <ConfirmDialog
+        visible={confirmClear}
+        title="清除全部本机数据？"
+        message="会删除这台设备上的记忆、聊天记录、模型与语音配置，且无法恢复。"
+        confirmLabel="全部清除"
+        theme={theme}
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={() => { setConfirmClear(false); onClearAll(); }}
+      />
     </View>
   );
 }

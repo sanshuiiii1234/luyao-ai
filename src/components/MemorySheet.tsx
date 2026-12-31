@@ -4,6 +4,7 @@ import { Txt as Text } from './Txt';
 import type { MemoryItem } from '../types';
 import type { Theme } from '../constants/theme';
 import { useScaledStyles } from '../constants/display';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface Props {
   theme: Theme;
@@ -21,6 +22,7 @@ const SOURCE_LABEL: Record<MemoryItem['source'], string> = {
 export function MemorySheet({ theme, memories, onAdd, onRemove }: Props) {
   const S = useScaledStyles(styles);
   const [draft, setDraft] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<MemoryItem | null>(null);
 
   const submit = () => {
     if (!draft.trim()) return;
@@ -56,13 +58,22 @@ export function MemorySheet({ theme, memories, onAdd, onRemove }: Props) {
               <Text style={[S.meta, { color: theme.accent }]}>
                 {m.kind === 'emotion' ? '隐性情绪' : '显性实体'} · {SOURCE_LABEL[m.source]}
               </Text>
-              <TouchableOpacity onPress={() => onRemove(m.id)}>
+              <TouchableOpacity onPress={() => setPendingDelete(m)}>
                 <Text style={[S.del, { color: theme.danger }]}>删除</Text>
               </TouchableOpacity>
             </View>
           </View>
         ))
       )}
+      <ConfirmDialog
+        visible={!!pendingDelete}
+        title="删除这条记忆？"
+        message={pendingDelete?.text}
+        confirmLabel="删除"
+        theme={theme}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => { if (pendingDelete) onRemove(pendingDelete.id); setPendingDelete(null); }}
+      />
     </View>
   );
 }

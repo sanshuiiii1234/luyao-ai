@@ -5,6 +5,7 @@ import type { Theme } from '../constants/theme';
 import type { PersonaFields } from '../types';
 import type { RelayController } from '../hooks/useRelay';
 import { Sheet } from './Sheet';
+import { ConfirmDialog } from './ConfirmDialog';
 import { useScaledStyles } from '../constants/display';
 
 interface Props {
@@ -18,11 +19,13 @@ interface Props {
 export function PersonaSheet({ visible, theme, x, onClose }: Props) {
   const S = useScaledStyles(styles);
   const [note, setNote] = useState('');
+  const [askReset, setAskReset] = useState(false);
   const p = x.agentCfg.persona;
 
   useEffect(() => {
     if (!visible) {
       setNote('');
+      setAskReset(false);
       x.clearPersonaMsg();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,7 +68,7 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
       <TextInput
         value={p.aiPersona}
         onChangeText={set('aiPersona')}
-        placeholder="安静、克制、记得住细节的陪伴者……"
+        placeholder="有自己情绪和偏好的路遥，平时松弛、安静，偶尔嘴硬……"
         placeholderTextColor={theme.faint}
         multiline
         maxLength={500}
@@ -123,7 +126,7 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          onPress={x.resetPersona}
+          onPress={() => setAskReset(true)}
           style={[S.ghostBtn, { borderColor: theme.border, backgroundColor: theme.screen }]}
         >
           <Text style={[S.ghostText, { color: theme.muted }]}>恢复默认</Text>
@@ -135,6 +138,15 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
       {!x.apiReady ? (
         <Text style={[S.note, { color: theme.faint }]}>AI 补充需要先到「配置」里填好大模型 Key；手动填上面的分区不需要联网。</Text>
       ) : null}
+      <ConfirmDialog
+        visible={askReset}
+        title="恢复默认人设？"
+        message="当前填写的人设内容会被新版默认的「路遥」覆盖，名字也会恢复默认。"
+        confirmLabel="恢复默认"
+        theme={theme}
+        onCancel={() => setAskReset(false)}
+        onConfirm={() => { setAskReset(false); x.resetPersona(); }}
+      />
     </Sheet>
   );
 }

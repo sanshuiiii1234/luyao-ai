@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.2',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.2',
+    notes: [
+      '所有清除、删除与恢复默认操作统一增加二次确认弹窗：清空记忆、清空聊天记录、清空日志、删除单条记忆、清除全部本机数据、恢复默认外观、恢复默认人设、恢复默认形象，均需再次确认才会执行',
+      '重写路遥自带人设：从「安静克制」升级为有情绪、有偏好、会累会赌气的活人感性格，语言更口语、更像深夜聊天，并加入避免作文腔与客服腔的表达规则',
+      '老用户未改动过的人设会自动升级为新版默认人设，自定义过人设与名字的保持不变；「恢复默认」也会套用新版人设',
+      '记忆保存上限改为由用户自己决定：200 / 500 / 1000 / 2000 / 5000 条或不限，调低时先二次确认；记忆列表支持展开查看全部条目',
+    ],
+  },
   {
     version: '1.0.1',
     date: '2026-12-31',

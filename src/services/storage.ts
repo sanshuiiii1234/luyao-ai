@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AgentConfig, AppOptions, MemoryItem, Message, VoiceConfig } from '../types';
 import {
   buildSystemPrompt, DEFAULT_AGENT_CONFIG, DEFAULT_OPTIONS, DEFAULT_SYSTEM_PROMPT, DEFAULT_VOICE_CONFIG,
-  normalizePersona,
+  LEGACY_SYSTEM_PROMPT, normalizePersona, upgradeLegacyPersona,
 } from '../constants/persona';
 import type { PersonaFields } from '../types';
 
@@ -54,9 +54,14 @@ export const storage = {
     const saved = await readJson<Partial<AgentConfig> | null>(KEYS.agent, null);
     if (!saved) return DEFAULT_AGENT_CONFIG;
     const rawPersona = (saved as { persona?: Partial<PersonaFields> }).persona;
-    const persona = normalizePersona(rawPersona);
+    const normalized = normalizePersona(rawPersona);
+    // 老版本人设没被改过时，自动升级为新版更有活人感的默认人设
+    const persona = upgradeLegacyPersona(normalized);
     // 老版本只有一整段 systemPrompt：若用户当时改过，就把那段文字收进「AI 性格/身份」里，避免丢失
-    if (!rawPersona && saved.systemPrompt && saved.systemPrompt.trim() && saved.systemPrompt !== DEFAULT_SYSTEM_PROMPT) {
+    if (
+      !rawPersona && saved.systemPrompt && saved.systemPrompt.trim()
+      && saved.systemPrompt !== DEFAULT_SYSTEM_PROMPT && saved.systemPrompt !== LEGACY_SYSTEM_PROMPT
+    ) {
       persona.aiPersona = saved.systemPrompt.trim();
     }
     return {
@@ -111,7 +116,13 @@ export const storage = {
   saveVoice: (v: VoiceConfig) => writeJson(KEYS.voice, v),
   loadOptions: async (): Promise<AppOptions> => {
     const saved = await readJson<Partial<AppOptions> | null>(KEYS.options, null);
-    return { ...DEFAULT_OPTIONS, ...(saved ?? {}) };
+    const merged: AppOptions = { ...DEFAULT_OPTIONS, ...(saved ?? {}) };
+    // 记忆上限由用户决定：0 表示不限，其余限制在 1 ~ 20000 条；旧数据缺省时用默认值
+    const raw = Number(merged.memoryLimit);
+    merged.memoryLimit = Number.isFinite(raw) && raw >= 0
+      ? Math.min(20000, Math.floor(raw))
+      : DEFAULT_OPTIONS.memoryLimit;
+    return merged;
   },
   saveOptions: (v: AppOptions) => writeJson(KEYS.options, v),
   loadMemories: () => readJson<MemoryItem[]>(KEYS.memories, []),

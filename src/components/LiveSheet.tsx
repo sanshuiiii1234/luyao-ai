@@ -13,6 +13,7 @@ import {
   loadLiveMode, saveLiveMode, type Live2dInfo,
 } from '../services/live2d';
 import { Sheet } from './Sheet';
+import { ConfirmDialog } from './ConfirmDialog';
 import { TalkButton } from './TalkButton';
 import { useScaledStyles } from '../constants/display';
 
@@ -69,6 +70,7 @@ type Live2dStatus = 'idle' | 'loading' | 'ready' | 'error';
  */
 export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onCloseSettings, onOpenCamera, onClose }: Props) {
   const S = useScaledStyles(styles);
+  const [askResetAvatar, setAskResetAvatar] = useState(false);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [modelInfo, setModelInfo] = useState<Live2dInfo | null>(null);
   const [liveMode, setLiveMode] = useState<'live2d' | 'image'>('image');
@@ -518,7 +520,7 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
             <Text style={[S.actionText, { color: theme.muted }]}>{busy === 'image' ? '读取中…' : '上传图片形象'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => { void onReset(); }}
+            onPress={() => setAskResetAvatar(true)}
             disabled={!!busy || (!avatarUri && !modelInfo)}
             style={[
               S.actionBtn,
@@ -531,6 +533,15 @@ export function LiveSheet({ visible, theme, x, showSettings, onOpenSettings, onC
         </View>
 
         {hint ? <Text style={[S.note, { color: theme.accent }]}>{hint}</Text> : null}
+        <ConfirmDialog
+          visible={askResetAvatar}
+          title="恢复默认形象？"
+          message="会删除已上传的形象图片或导入的 Live2D 模型，并回到默认形象。"
+          confirmLabel="恢复默认"
+          theme={theme}
+          onCancel={() => setAskResetAvatar(false)}
+          onConfirm={() => { setAskResetAvatar(false); void onReset(); }}
+        />
         <Text style={[S.note, { color: theme.faint }]}>
           已内置「小桃」Live2D 模型，打开 Live 路遥即可直接显示；导入自己的模型会覆盖它。导入时把含 .model3.json、.moc3 和贴图文件夹的整个模型文件夹打包成 zip，或直接选文件夹；不做视线跟随和点击互动。图片支持 PNG / JPG / WebP，透明底 PNG 效果最好。
         </Text>
