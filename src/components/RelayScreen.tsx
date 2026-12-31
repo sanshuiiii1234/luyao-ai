@@ -597,7 +597,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
               <View style={{ flex: 1 }}>
                 <Text style={[S.toggleTitle, { color: theme.ink }]}>模型支持视觉</Text>
                 <Text style={[S.toggleNote, { color: theme.faint }]}>
-                  {`用于「看看」与实时看见；按模型名自动识别：${x.autoVision ? '支持' : '不支持'}，可手动开关`}
+                  {`用于「看看」拍照提问；按模型名自动识别：${x.autoVision ? '支持' : '不支持'}，可手动开关`}
                 </Text>
               </View>
               <Switch
@@ -807,7 +807,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
               (hex) => updateAppearance({ header: normalizeOptionalHex(hex) }),
               { active: !appearance.header, onPress: () => updateAppearance({ header: '' }) },
             )}
-            <Text style={[S.note, { color: theme.faint }]}>主色影响按键与强调元素，底色影响页面背景，顶栏色可独立指定或自动跟随；支持预设色块、颜料盘与 HEX 输入，改完立刻生效并保存在本机。</Text>
+            <Text style={[S.note, { color: theme.faint }]}>主色影响按键与强调元素，底色直接决定页面与聊天区的背景色，顶栏色可独立指定或自动跟随；支持预设色块、颜料盘与 HEX 输入，改完立刻生效并保存在本机。</Text>
             <TouchableOpacity
               onPress={() => setConfirmAsk({
                 title: '恢复默认淡粉外观？',
@@ -1086,9 +1086,6 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
       <Sheet visible={showCamera} title="让她看看" theme={theme} modal onClose={() => setShowCamera(false)}>
         <CameraSheet
           theme={theme}
-          liveAvailable={x.visionSupported}
-          observe={x.observeLive}
-          onRemember={(text) => x.addMemory(text)}
           onCapture={(image) => {
             setShowCamera(false);
             void x.sendImage(image);

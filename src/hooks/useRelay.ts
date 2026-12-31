@@ -11,7 +11,7 @@ import {
 } from '../constants/persona';
 import { EMPTY_API_KEY_STORE, slotOf, storage, type ApiKeyStore } from '../services/storage';
 import { createMemory, extractFromUser, makeId, parseMemoryTags } from '../services/memory';
-import { callAgent, isVisionModel, observeFrame, refinePersona, testAgent } from '../services/agent';
+import { callAgent, isVisionModel, refinePersona, testAgent } from '../services/agent';
 import {
   checkSystemSpeech, describeLocalTts, describeSystemTts, isLocalAsrAvailable, isSystemSpeechAvailable, prepareLocalAsr, prepareLocalTts, speakReply,
   startSystemVoiceInput, stopSpeaking, systemTtsTag, transcribeAudio, transcribeLocal, warmUpSpeech, type SystemVoiceSession,
@@ -897,25 +897,13 @@ export function useRelay() {
     }
   }, [apiReady, visionSupported, appendMessage, addMemories, finishReply, flashNotice, logDiag]);
 
-  /** 实时看见：给一帧画面，返回一句极短观察（与上一帧相同则返回空串） */
-  const observeLive = useCallback(async (image: VisionInput, previous: string): Promise<string> => {
-    if (!apiReady) throw new Error('实时看见需要先配置支持视觉的大模型。');
-    if (!visionSupported) throw new Error('当前模型未识别为视觉模型，请在「配置」里换成支持视觉的模型。');
-    return observeFrame({
-      config: agentRef.current,
-      imageBase64: image.base64,
-      imageMimeType: image.mimeType,
-      previous,
-    });
-  }, [apiReady, visionSupported]);
-
   return {
     hydrated, agentCfg, setAgentCfg, setAgentApiKey, voiceCfg, setVoiceCfg, setAsrApiKey, options, setOptions,
     memories, messages, phase, interim, notice, diag, testing, testResult,
     voiceTesting, voiceTestResult, asrCheckResult,
     personaBusy, personaMsg,
     apiReady, canVoice, statusText, visionSupported, autoVision,
-    startRecording, finishRecording, sendText, sendImage, observeLive,
+    startRecording, finishRecording, sendText, sendImage,
     /** 以路遥身份在聊天里说一句（导出 / 导入备份后触发）：隐藏提示不会出现在消息列表里 */
     appendAiLine: finishReply,
     clearChat, clearMemories, addMemory, removeMemory, applyMemoryLimit, applyPreset, applyAsrPreset, runTest, clearDiag,

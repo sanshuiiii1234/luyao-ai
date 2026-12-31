@@ -53,7 +53,7 @@ export interface AgentConfig {
   /** 人设分栏；systemPrompt 由它拼出来 */
   persona: PersonaFields;
   timeoutMs: number;
-  /** 模型是否支持视觉（看看 / 实时看见）；不填则按模型名自动判断 */
+  /** 模型是否支持视觉（「看看」拍照提问）；不填则按模型名自动判断 */
   vision?: boolean;
 }
 

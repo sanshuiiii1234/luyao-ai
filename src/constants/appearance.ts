@@ -154,7 +154,7 @@ export function buildTheme(a: Appearance): Theme {
       ...base,
       bg,
       device: mix(bg, white, 0.05),
-      screen: mix(bg, white, 0.03),
+      screen: bg,
       surface: mix(bg, white, 0.08),
       header,
       headerInk,
@@ -180,7 +180,8 @@ export function buildTheme(a: Appearance): Theme {
     ...base,
     bg,
     device: white,
-    screen: mix(bg, white, 0.55),
+    // 页面/聊天区背景直接使用用户所选的底色，不再混入大量白色把底色冲淡
+    screen: bg,
     surface: white,
     header,
     headerInk,

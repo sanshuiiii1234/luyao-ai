@@ -165,7 +165,7 @@ export function SettingsSheet({
           <Field label="Webhook 地址" value={agentCfg.webhookUrl} onChange={(v) => patchAgent({ webhookUrl: v })} placeholder="https://your-agent.example.com/chat" theme={theme} />
           <Field label="Bearer Token（可选）" value={agentCfg.apiKey} onChange={(v) => patchAgent({ apiKey: v })} placeholder="可留空" theme={theme} secure />
           <Text style={[S.note, { color: theme.faint }]}>
-            请求体：{'{ message, history, memories, persona, audio?, image? }'}；返回 {'{ "reply": "..." }'} 或 OpenAI choices 格式均可。长按录音在 audio.base64，摄像头画面在 image.base64；实时看见时以 type: "vision.observe" 发送单帧，返回一句观察或 SAME。
+            请求体：{'{ message, history, memories, persona, audio?, image? }'}；返回 {'{ "reply": "..." }'} 或 OpenAI choices 格式均可。长按录音在 audio.base64，摄像头画面在 image.base64。
           </Text>
         </>
       )}

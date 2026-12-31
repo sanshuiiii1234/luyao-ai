@@ -1,7 +1,7 @@
 import type { AgentConfig, AppOptions, MemoryItem, Message, PersonaFields } from '../types';
 import { formatMemoryBlock, retrieveMemories } from './memory';
 
-/** 常见支持视觉（图片输入）的模型名关键词；仅用于「看看 / 实时看见」的自动开放判断 */
+/** 常见支持视觉（图片输入）的模型名关键词；仅用于「看看」拍照提问的自动开放判断 */
 const VISION_MODEL_HINTS = [
   'glm-4v', 'glm-4.1v', 'glm-4.5v', 'glm-4.6v', 'glm-5v',
   'qwen-vl', 'qwen2-vl', 'qwen2.5-vl', 'qwen3-vl', 'qwenvl', 'qvq',
@@ -220,75 +220,6 @@ export async function callAgent(params: AgentCallParams): Promise<AgentReply> {
   const text = extractText(data);
   if (!text) throw new Error('Agent 已响应，但没有取到回复文本。请检查返回格式是否为 choices / reply / text。');
   return { text, usedMemories };
-}
-
-export interface ObserveParams {
-  config: AgentConfig;
-  imageBase64: string;
-  imageMimeType: string;
-  previous?: string;
-}
-
-const OBSERVE_INSTRUCTION =
-  '你是「路遥」的眼睛。看到这一帧画面后，用简体中文客观说出画面里最主要的内容（人物、物品、动作、环境），不超过22个字；不要寒暄、不要加引号。' +
-  '如果和上一次描述基本一致、画面没有明显变化，只回复 SAME。';
-
-/** 实时视觉：给一帧画面，返回一句极短的观察；返回空串表示与上一帧相比没有变化。 */
-export async function observeFrame(params: ObserveParams): Promise<string> {
-  const { config, imageBase64, imageMimeType, previous } = params;
-  const prompt = previous ? `上一次你看到：「${previous}」。这是新的画面。` : '这是新的画面，你看到了什么？';
-  const timeoutMs = Math.min(config.timeoutMs, 15000);
-
-  let data: unknown;
-  if (config.protocol === 'openai') {
-    const base = config.baseUrl.trim().replace(/\/+$/, '');
-    assertHttpUrl(base, 'Base URL');
-    const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
-    const headers: Record<string, string> = {};
-    if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
-    data = await postJson(
-      url,
-      {
-        model: config.model.trim() || 'abab6.5s-chat',
-        messages: [
-          { role: 'system', content: OBSERVE_INSTRUCTION },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: `data:${imageMimeType || 'image/jpeg'};base64,${imageBase64}` } },
-            ],
-          },
-        ],
-        stream: false,
-      },
-      headers,
-      timeoutMs,
-    );
-  } else {
-    const url = config.webhookUrl.trim();
-    if (!url) throw new Error('请先填写自定义 Agent Webhook 地址。');
-    assertHttpUrl(url, 'Webhook 地址');
-    const headers: Record<string, string> = {};
-    if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
-    data = await postJson(
-      url,
-      {
-        type: 'vision.observe',
-        message: prompt,
-        image: { base64: imageBase64, mimeType: imageMimeType || 'image/jpeg' },
-        previous: previous ?? '',
-        persona: OBSERVE_INSTRUCTION,
-      },
-      headers,
-      timeoutMs,
-    );
-  }
-
-  const raw = extractText(data).replace(/^[\s"'“”‘’「」『』]+|[\s"'“”‘’「」『』]+$/g, '').trim();
-  if (!raw) return '';
-  if (/^SAME\b/i.test(raw) || raw === '无变化' || raw === '没有变化') return '';
-  return raw.split('\n')[0].slice(0, 48).trim();
 }
 
 export async function testAgent(config: AgentConfig): Promise<{ ok: boolean; message: string }> {

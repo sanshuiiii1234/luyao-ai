@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.4';
+export const APP_VERSION = '1.0.5';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.5',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.5',
+    notes: [
+      '修复「改了底色但聊天区背景还是白色」：浅色模式下页面与聊天区背景之前混入了 55% 的白色，把底色冲得几乎看不出来；现在背景直接使用你选择的底色，改完立刻可见',
+      '移除「实时看见」功能：相机页不再有自动取帧、定时识别、画面变化跳过与「记住此刻」这些开关，界面更简单',
+      '相机页只保留单张拍照：按快门拍一张画面连同你的问题一起发给视觉模型，路遥直接在聊天里回答',
+      '清理实时看见相关的代码、提示词与设置说明（配置页的视觉模型识别与手动开关保留，用于单张拍照）',
+    ],
+  },
   {
     version: '1.0.4',
     date: '2026-12-31',
