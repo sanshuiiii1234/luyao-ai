@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
 import type { AgentConfig, AppOptions, MemoryItem, Message, PersonaFields, VoiceConfig } from '../types';
 import {
-  buildSystemPrompt, DEFAULT_AGENT_CONFIG, DEFAULT_OPTIONS, DEFAULT_VOICE_CONFIG, normalizePersona,
+  buildSystemPrompt, DEFAULT_AGENT_CONFIG, DEFAULT_OPTIONS, DEFAULT_VOICE_CONFIG, normalizePersona, upgradeLegacyPersona,
 } from '../constants/persona';
 import {
   DEFAULT_APPEARANCE, FONT_OPTIONS, FONT_SIZE_OPTIONS, normalizeHex, normalizeOptionalHex, type Appearance,
@@ -249,7 +249,9 @@ export function parseBackup(raw: string): BackupPreview {
 
 function normalizeAgent(raw: unknown): AgentConfig {
   const src = isObj(raw) ? raw : {};
-  const persona = normalizePersona(isObj(src.persona) ? (src.persona as Partial<PersonaFields>) : undefined);
+  const rawPersona = normalizePersona(isObj(src.persona) ? (src.persona as Partial<PersonaFields>) : undefined);
+  // 导入旧备份时，如果人设仍是旧版默认，自动升级到当前更有活人感的默认人设
+  const persona = upgradeLegacyPersona(rawPersona);
   const agent: AgentConfig = {
     protocol: src.protocol === 'webhook' ? 'webhook' : 'openai',
     baseUrl: str(src.baseUrl, DEFAULT_AGENT_CONFIG.baseUrl),

@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.6';
+export const APP_VERSION = '1.0.7';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,17 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.7',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.7',
+    notes: [
+      '重写默认人设，让路遥更有活人感：慢热、嘴硬心软、怕冷爱发呆，会困会走神会赌气，也有自己的一点小心事，不再像完美陪伴模板',
+      '系统提示词新增「活着的感觉」守则：禁止客服腔和 AI 腔（例如「有什么可以帮你的吗」「很抱歉误解了你的意思」「作为 AI」），情绪要有惯性，回复长短错落，允许不完美、没听懂就直说、会改口会不好意思',
+      '鼓励偶尔带一点自己的生活碎片（发呆、听窗外、等天黑），但不用每轮都报备；同时要求只用纯聊天文字，不写括号动作、不用 Markdown 列表和一堆表情',
+      '未修改过人设的老用户和旧版备份会自动升级到新默认人设；自己改过的人设保持不动',
+    ],
+  },
   {
     version: '1.0.6',
     date: '2026-12-31',
