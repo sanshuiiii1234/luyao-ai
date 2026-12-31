@@ -97,10 +97,10 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
         style={[S.area, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink }]}
       />
 
-      <Text style={[S.section, { color: theme.accent }]}>让 AI 帮你补充 / 完善</Text>
+      <Text style={[S.section, { color: theme.accent }]}>让 AI 帮你改写 / 补充</Text>
       <Text style={[S.note, { color: theme.faint, marginTop: 0 }]}>
-        用一句话描述你想加或想改的内容，比如“她其实叫小满，平时话不多，喜欢听我讲废话；路遥可以更短一点，偶尔叫我小满”。
-        点下面的按钮，AI 会把它拆开填进上面五个分区，没提到的分区保持不动。
+        可以新增，也可以直接改：比如“她其实叫小满，平时话不多，喜欢听我讲废话；性格改得毒舌一点，说话再短一点，偶尔叫我小满”。
+        点下面的按钮，AI 会按你的意思重写对应的分区（整栏替换成新版），没提到的分区保持不动。
       </Text>
       <TextInput
         value={note}
@@ -122,7 +122,7 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
           ]}
         >
           <Text style={[S.primaryText, { color: theme.accent }]}>
-            {x.personaBusy ? 'AI 正在完善…' : 'AI 补充 / 完善'}
+            {x.personaBusy ? 'AI 正在改写…' : 'AI 改写 / 补充'}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -136,7 +136,7 @@ export function PersonaSheet({ visible, theme, x, onClose }: Props) {
         <Text style={[S.note, { color: x.personaMsg.ok ? '#1F8A4C' : theme.danger }]}>{x.personaMsg.message}</Text>
       ) : null}
       {!x.apiReady ? (
-        <Text style={[S.note, { color: theme.faint }]}>AI 补充需要先到「配置」里填好大模型 Key；手动填上面的分区不需要联网。</Text>
+        <Text style={[S.note, { color: theme.faint }]}>AI 改写需要先到「配置」里填好大模型 Key；手动改上面的分区不需要联网。</Text>
       ) : null}
       <ConfirmDialog
         visible={askReset}

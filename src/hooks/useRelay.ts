@@ -732,7 +732,7 @@ export function useRelay() {
       const patch = await refinePersona({ config: agentRef.current, current, note });
       const keys = Object.keys(patch) as (keyof PersonaFields)[];
       if (keys.length === 0) {
-        const message = 'AI 没有给出改动。可以写得更具体些（比如名字、性格、说话习惯）。';
+        const message = 'AI 没有给出改动。可以写得更具体些（比如名字、性格、说话习惯，或想禁止的行为）。';
         setPersonaMsg({ ok: false, message });
         logDiag('AI 补充人设：无改动');
       } else {

@@ -6,7 +6,7 @@
 export const DEFAULT_UPDATE_REPO = 'sanshuiiii1234/luyao-ai';
 
 /** 当前版本（与 app.json / android/app/build.gradle 保持一致） */
-export const APP_VERSION = '1.0.8';
+export const APP_VERSION = '1.0.10';
 
 /** 静默检查间隔：24 小时 */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -20,6 +20,19 @@ export interface BuiltinReleaseNote {
 }
 
 export const BUILTIN_RELEASE_NOTES: BuiltinReleaseNote[] = [
+  {
+    version: '1.0.10',
+    date: '2026-12-31',
+    title: 'AI·LuYao v1.0.10',
+    notes: [
+      '「人设」里的 AI 输入框现在既能新增也能直接改：写「性格改得毒舌一点」「说话再短一点」，AI 会整栏重写成新版而不是只做补充，没提到的分区保持不动',
+      '聊天体验更接近真人：新增一点损友感——会吐槽、会损你两句但不真伤人，你真难过时立刻护短站你这边；回复更像发微信，能一句说完就不写一段，偶尔连甩两句短话',
+      '等待回复时聊天区会出现「正在输入…」的气泡，不再干等；回复逐字出现的速度也调快了，长句不再拖沓',
+      '被问「你是谁」时不再照念人设设定，改用一两句口语自然接住；该规则同时写进每轮强制附加的底层机制',
+      '「配置」里的人设 System Prompt 改为只读展示，避免手改后在重启时被自动重建覆盖；要改人设请点主界面的「人设」',
+      '再次确认：覆盖安装不会重置你改过的人设、记忆、聊天与配置',
+    ],
+  },
   {
     version: '1.0.8',
     date: '2026-12-31',

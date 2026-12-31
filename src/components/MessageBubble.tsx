@@ -24,10 +24,11 @@ export function MessageBubble({ message, theme, animate }: Props) {
     idx.current = 0;
     setShown('');
     const timer = setInterval(() => {
+      // 一次吐 1~2 个字，标点处略停顿，更像对方在打字
       idx.current += 1;
       setShown(message.text.slice(0, idx.current));
       if (idx.current >= message.text.length) clearInterval(timer);
-    }, 26);
+    }, Math.max(14, Math.min(24, Math.round(900 / Math.max(12, message.text.length)))));
     return () => clearInterval(timer);
   }, [animate, message.text]);
 
@@ -73,3 +74,21 @@ const styles = StyleSheet.create({
   photo: { width: 150, height: 112, borderRadius: 10, borderWidth: 1, marginBottom: 6 },
   text: { fontSize: 14, lineHeight: 21 },
 });
+
+/** 对方正在输入的三个小点 */
+export function TypingBubble({ theme }: { theme: Theme }) {
+  const S = useScaledStyles(styles);
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setStep((n) => (n + 1) % 4), 360);
+    return () => clearInterval(timer);
+  }, []);
+  const dots = '.'.repeat(Math.max(1, step));
+  return (
+    <View style={[S.row, S.rowLuyao]}>
+      <View style={[S.bubble, S.bubbleLuyao, { backgroundColor: theme.luyaoBubble, borderColor: theme.border }]}>
+        <Text style={[S.text, { color: theme.muted }]}>{`正在输入${dots}`}</Text>
+      </View>
+    </View>
+  );
+}

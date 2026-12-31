@@ -25,9 +25,9 @@ interface Props {
   onClearAll: () => void;
 }
 
-function Field({ label, value, onChange, placeholder, theme, secure, multiline, autoCapitalize }: {
+function Field({ label, value, onChange, placeholder, theme, secure, multiline, autoCapitalize, readOnly }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
-  theme: Theme; secure?: boolean; multiline?: boolean; autoCapitalize?: 'none' | 'sentences';
+  theme: Theme; secure?: boolean; multiline?: boolean; autoCapitalize?: 'none' | 'sentences'; readOnly?: boolean;
 }) {
   return (
     <View style={styles.field}>
@@ -39,6 +39,7 @@ function Field({ label, value, onChange, placeholder, theme, secure, multiline, 
         placeholderTextColor={theme.faint}
         secureTextEntry={secure}
         multiline={multiline}
+        editable={!readOnly}
         autoCapitalize={autoCapitalize ?? 'none'}
         autoCorrect={false}
         style={[styles.input, { backgroundColor: theme.input, borderColor: theme.border, color: theme.ink, minHeight: multiline ? 116 : 40 }]}
@@ -172,7 +173,10 @@ export function SettingsSheet({
 
       <TimeoutField theme={theme} valueMs={agentCfg.timeoutMs} onCommit={(ms) => patchAgent({ timeoutMs: ms })} />
 
-      <Field label="人设 System Prompt" value={agentCfg.systemPrompt} onChange={(v) => patchAgent({ systemPrompt: v })} theme={theme} multiline autoCapitalize="sentences" />
+      <Field label="人设 System Prompt（自动生成，只读）" value={agentCfg.systemPrompt} onChange={() => {}} theme={theme} multiline autoCapitalize="sentences" readOnly />
+      <Text style={[S.note, { color: theme.faint }]}>
+        这段提示词由「人设」面板里的名字、性格、说话习惯自动拼成，再加上内置的活人感规则与唯一性底层机制。想改人设请回主界面点「人设」编辑，改完这里会同步更新；直接手改这里的内容不会生效。
+      </Text>
 
       <TouchableOpacity
         onPress={onTest}

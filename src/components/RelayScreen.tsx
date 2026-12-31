@@ -11,7 +11,7 @@ import {
 } from '../constants/appearance';
 import { ASR_PRESETS, LLM_PRESETS, useRelay } from '../hooks/useRelay';
 import type { AsrProvider, TtsProvider } from '../types';
-import { MessageBubble } from './MessageBubble';
+import { MessageBubble, TypingBubble } from './MessageBubble';
 import { PersonaSheet } from './PersonaSheet';
 import { TOP_INSET } from '../constants/insets';
 import { LiveSheet } from './LiveSheet';
@@ -436,6 +436,7 @@ export function RelayScreen({ theme, scheme, appearance, onChangeAppearance, onR
                     animate={i === visibleMessages.length - 1 && m.role === 'luyao'}
                   />
                 ))}
+                {x.phase === 'thinking' ? <TypingBubble theme={theme} /> : null}
               </>
             )}
           </ScrollView>
